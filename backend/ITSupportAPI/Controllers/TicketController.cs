@@ -1,0 +1,479 @@
+using Microsoft.AspNetCore.Mvc;
+using Microsoft.EntityFrameworkCore;
+using ITSupportAPI.Models;
+using ITSupportAPI.Data;
+using Microsoft.AspNetCore.Authorization;
+using System.Security.Claims;
+using ITSupportAPI.DTOs;
+
+namespace ITSupportAPI.Controllers;
+
+[ApiController]
+[Route("api/[controller]")]
+[Route("api/Incident")]
+public class TicketController : ControllerBase
+{
+    private readonly ApplicationDbContext _context;
+
+    public TicketController(ApplicationDbContext context)
+    {
+        _context = context;
+    }
+
+    // ADMIN TEST
+    [Authorize(Roles = "Admin")]
+    [HttpGet("admin-panel")]
+    public IActionResult AdminPanel()
+    {
+        return Ok("Welcome to the Admin Panel.");
+    }
+
+    // GET LOGGED-IN USER INFO
+    [Authorize]
+    [HttpGet("me")]
+    public IActionResult GetCurrentUser()
+    {
+        var userId = User.FindFirst(ClaimTypes.NameIdentifier)?.Value;
+        var email = User.FindFirst(ClaimTypes.Email)?.Value;
+        var name = User.FindFirst(ClaimTypes.Name)?.Value;
+        var role = User.FindFirst(ClaimTypes.Role)?.Value;
+
+        return Ok(new
+        {
+            UserId = userId,
+            Email = email,
+            FullName = name,
+            Role = role
+        });
+    }
+
+    // GET ALL TECHNICIANS (FOR ASSIGNMENT DROPDOWNS)
+    [Authorize(Roles = "Admin,Technician")]
+    [HttpGet("technicians")]
+    public IActionResult GetTechnicians()
+    {
+        var technicians = _context.Users
+            .Where(u => u.Role == "Technician" || u.Role == "Admin")
+            .Select(u => new TechnicianDto
+            {
+                Id = u.Id,
+                FullName = u.FullName,
+                Email = u.Email
+            })
+            .ToList();
+
+        return Ok(technicians);
+    }
+
+    // GET INCIDENTS (Supports filtering and search)
+    [Authorize]
+    [HttpGet]
+    public IActionResult GetTickets([FromQuery] string? search, [FromQuery] string? status, [FromQuery] string? priority, [FromQuery] string? category)
+    {
+        var role = User.FindFirst(ClaimTypes.Role)?.Value;
+        var userIdClaim = User.FindFirst(ClaimTypes.NameIdentifier);
+
+        if (userIdClaim == null)
+        {
+            return Unauthorized();
+        }
+
+        int userId = int.Parse(userIdClaim.Value);
+
+        var query = _context.Tickets
+            .Include(t => t.User)
+            .Include(t => t.AssignedTo)
+            .Include(t => t.Comments)
+            .Include(t => t.Histories)
+                .ThenInclude(h => h.User)
+            .AsQueryable();
+
+        // If Employee, only show their own incidents
+        if (role == "Employee")
+        {
+            query = query.Where(t => t.UserId == userId);
+        }
+
+        // Filters
+        if (!string.IsNullOrWhiteSpace(status))
+        {
+            query = query.Where(t => t.Status.ToLower() == status.ToLower());
+        }
+
+        if (!string.IsNullOrWhiteSpace(priority))
+        {
+            query = query.Where(t => t.Priority.ToLower() == priority.ToLower());
+        }
+
+        if (!string.IsNullOrWhiteSpace(category))
+        {
+            query = query.Where(t => t.Category.ToLower() == category.ToLower());
+        }
+
+        if (!string.IsNullOrWhiteSpace(search))
+        {
+            var s = search.ToLower();
+            query = query.Where(t => t.Title.ToLower().Contains(s) || 
+                                     t.Description.ToLower().Contains(s) || 
+                                     t.Id.ToString().Contains(s));
+        }
+
+        var incidents = query
+            .OrderByDescending(t => t.CreatedAt)
+            .Select(t => new TicketResponseDto
+            {
+                Id = t.Id,
+                Title = t.Title,
+                Description = t.Description,
+                Status = NormalizeStatus(t.Status),
+                Category = string.IsNullOrEmpty(t.Category) ? "General IT" : t.Category,
+                Priority = NormalizePriority(t.Priority),
+                CreatedAt = t.CreatedAt,
+                UserId = t.UserId,
+                CreatedBy = t.User != null ? t.User.FullName : "Unknown",
+                CreatedByEmail = t.User != null ? t.User.Email : null,
+                AssignedToId = t.AssignedToId,
+                AssignedTo = t.AssignedTo != null ? t.AssignedTo.FullName : null,
+                CommentsCount = t.Comments.Count,
+                Histories = t.Histories.OrderByDescending(h => h.CreatedAt).Select(h => new HistoryDto
+                {
+                    Id = h.Id,
+                    Action = h.Action,
+                    CreatedAt = h.CreatedAt,
+                    UserFullName = h.User != null ? h.User.FullName : "System"
+                }).ToList()
+            })
+            .ToList();
+
+        return Ok(incidents);
+    }
+
+    // GET SINGLE INCIDENT DETAILS
+    [Authorize]
+    [HttpGet("{id}")]
+    public IActionResult GetTicketById(int id)
+    {
+        var role = User.FindFirst(ClaimTypes.Role)?.Value;
+        var userIdClaim = User.FindFirst(ClaimTypes.NameIdentifier);
+
+        if (userIdClaim == null) return Unauthorized();
+        int userId = int.Parse(userIdClaim.Value);
+
+        var t = _context.Tickets
+            .Include(t => t.User)
+            .Include(t => t.AssignedTo)
+            .Include(t => t.Comments)
+                .ThenInclude(c => c.User)
+            .Include(t => t.Histories)
+                .ThenInclude(h => h.User)
+            .FirstOrDefault(t => t.Id == id);
+
+        if (t == null) return NotFound("Incident not found.");
+
+        if (role == "Employee" && t.UserId != userId)
+        {
+            return Forbid();
+        }
+
+        var result = new TicketResponseDto
+        {
+            Id = t.Id,
+            Title = t.Title,
+            Description = t.Description,
+            Status = NormalizeStatus(t.Status),
+            Category = string.IsNullOrEmpty(t.Category) ? "General IT" : t.Category,
+            Priority = NormalizePriority(t.Priority),
+            CreatedAt = t.CreatedAt,
+            UserId = t.UserId,
+            CreatedBy = t.User != null ? t.User.FullName : "Unknown",
+            CreatedByEmail = t.User != null ? t.User.Email : null,
+            AssignedToId = t.AssignedToId,
+            AssignedTo = t.AssignedTo != null ? t.AssignedTo.FullName : null,
+            CommentsCount = t.Comments.Count,
+            Histories = t.Histories.OrderByDescending(h => h.CreatedAt).Select(h => new HistoryDto
+            {
+                Id = h.Id,
+                Action = h.Action,
+                CreatedAt = h.CreatedAt,
+                UserFullName = h.User != null ? h.User.FullName : "System"
+            }).ToList()
+        };
+
+        return Ok(result);
+    }
+
+    // CREATE INCIDENT
+    [Authorize]
+    [HttpPost]
+    public IActionResult CreateTicket(CreateTicketDto request)
+    {
+        var userIdClaim = User.FindFirst(ClaimTypes.NameIdentifier);
+        if (userIdClaim == null) return Unauthorized();
+        int userId = int.Parse(userIdClaim.Value);
+
+        var incident = new Ticket
+        {
+            Title = request.Title,
+            Description = request.Description,
+            Category = string.IsNullOrWhiteSpace(request.Category) ? "Software & Applications" : request.Category,
+            Priority = string.IsNullOrWhiteSpace(request.Priority) ? "P3 - Medium" : request.Priority,
+            Status = "New",
+            CreatedAt = DateTime.UtcNow,
+            UserId = userId
+        };
+
+        _context.Tickets.Add(incident);
+        _context.SaveChanges();
+
+        var history = new TicketHistory
+        {
+            Action = "Incident reported.",
+            CreatedAt = DateTime.UtcNow,
+            TicketId = incident.Id,
+            UserId = userId
+        };
+
+        _context.TicketHistories.Add(history);
+        _context.SaveChanges();
+
+        return Ok(incident);
+    }
+
+    // UPDATE INCIDENT
+    [Authorize(Roles = "Admin,Technician")]
+    [HttpPut("{id}")]
+    public IActionResult UpdateTicket(int id, Ticket updatedTicket)
+    {
+        var ticket = _context.Tickets.Find(id);
+        if (ticket == null) return NotFound("Incident not found.");
+
+        var userId = int.Parse(User.FindFirst(ClaimTypes.NameIdentifier)!.Value);
+
+        ticket.Status = updatedTicket.Status;
+        ticket.Title = updatedTicket.Title;
+        ticket.Description = updatedTicket.Description;
+        if (!string.IsNullOrEmpty(updatedTicket.Priority)) ticket.Priority = updatedTicket.Priority;
+        if (!string.IsNullOrEmpty(updatedTicket.Category)) ticket.Category = updatedTicket.Category;
+
+        _context.TicketHistories.Add(new TicketHistory
+        {
+            Action = $"Incident details updated. Status: {ticket.Status}",
+            CreatedAt = DateTime.UtcNow,
+            TicketId = ticket.Id,
+            UserId = userId
+        });
+
+        _context.SaveChanges();
+        return Ok(ticket);
+    }
+
+    // UPDATE INCIDENT STATUS
+    [Authorize(Roles = "Admin,Technician")]
+    [HttpPut("{id}/status")]
+    public IActionResult UpdateStatus(int id, [FromBody] UpdateStatusDto request)
+    {
+        var ticket = _context.Tickets.Find(id);
+        if (ticket == null) return NotFound("Incident not found.");
+
+        var userId = int.Parse(User.FindFirst(ClaimTypes.NameIdentifier)!.Value);
+        var oldStatus = NormalizeStatus(ticket.Status);
+        ticket.Status = request.Status;
+
+        var note = string.IsNullOrWhiteSpace(request.Comment)
+            ? $"Status changed from {oldStatus} to {request.Status}."
+            : $"Status changed to {request.Status}. Note: {request.Comment}";
+
+        _context.TicketHistories.Add(new TicketHistory
+        {
+            Action = note,
+            CreatedAt = DateTime.UtcNow,
+            TicketId = ticket.Id,
+            UserId = userId
+        });
+
+        _context.SaveChanges();
+
+        return Ok(new { Message = "Incident status updated successfully.", Status = ticket.Status });
+    }
+
+    // ADMIN ASSIGN TECHNICIAN
+    [Authorize(Roles = "Admin")]
+    [HttpPut("{id}/assign")]
+    public IActionResult AssignTicket(int id, AssignTicketDto request)
+    {
+        var ticket = _context.Tickets.Find(id);
+        if (ticket == null) return NotFound("Incident not found.");
+
+        var technician = _context.Users.FirstOrDefault(u => u.Id == request.TechnicianId && (u.Role == "Technician" || u.Role == "Admin"));
+        if (technician == null)
+        {
+            return BadRequest("Selected technician was not found.");
+        }
+
+        var adminUserId = int.Parse(User.FindFirst(ClaimTypes.NameIdentifier)!.Value);
+
+        ticket.AssignedToId = technician.Id;
+        if (ticket.Status == "Bekliyor" || ticket.Status == "New" || string.IsNullOrEmpty(ticket.Status))
+        {
+            ticket.Status = "In Progress";
+        }
+
+        _context.TicketHistories.Add(new TicketHistory
+        {
+            Action = $"Incident assigned to technician {technician.FullName}.",
+            CreatedAt = DateTime.UtcNow,
+            TicketId = ticket.Id,
+            UserId = adminUserId
+        });
+
+        _context.SaveChanges();
+
+        return Ok(new
+        {
+            Message = "Incident successfully assigned.",
+            Technician = technician.FullName
+        });
+    }
+
+    // TECHNICIAN COMPLETE / RESOLVE INCIDENT
+    [Authorize(Roles = "Technician,Admin")]
+    [HttpPut("{id}/complete")]
+    public IActionResult CompleteTicket(int id)
+    {
+        var userId = int.Parse(User.FindFirst(ClaimTypes.NameIdentifier)!.Value);
+        var role = User.FindFirst(ClaimTypes.Role)?.Value;
+
+        var ticket = _context.Tickets.FirstOrDefault(t => t.Id == id);
+        if (ticket == null) return NotFound("Incident not found.");
+
+        if (role == "Technician" && ticket.AssignedToId != userId)
+        {
+            return BadRequest("This incident is not assigned to you.");
+        }
+
+        ticket.Status = "Resolved";
+
+        _context.TicketHistories.Add(new TicketHistory
+        {
+            Action = "Incident marked as Resolved.",
+            CreatedAt = DateTime.UtcNow,
+            TicketId = ticket.Id,
+            UserId = userId
+        });
+
+        _context.SaveChanges();
+
+        return Ok(new
+        {
+            Message = "Incident marked as resolved.",
+            Status = ticket.Status
+        });
+    }
+
+    // TECHNICIAN MY ASSIGNED INCIDENTS
+    [Authorize(Roles = "Technician,Admin")]
+    [HttpGet("my-assigned-tickets")]
+    public IActionResult GetMyAssignedTickets()
+    {
+        var technicianId = int.Parse(User.FindFirst(ClaimTypes.NameIdentifier)!.Value);
+
+        var tickets = _context.Tickets
+            .Include(t => t.User)
+            .Where(t => t.AssignedToId == technicianId)
+            .OrderByDescending(t => t.CreatedAt)
+            .Select(t => new TicketResponseDto
+            {
+                Id = t.Id,
+                Title = t.Title,
+                Description = t.Description,
+                Status = NormalizeStatus(t.Status),
+                Category = string.IsNullOrEmpty(t.Category) ? "General IT" : t.Category,
+                Priority = NormalizePriority(t.Priority),
+                CreatedAt = t.CreatedAt,
+                UserId = t.UserId,
+                CreatedBy = t.User != null ? t.User.FullName : "Unknown",
+                CreatedByEmail = t.User != null ? t.User.Email : null,
+                AssignedToId = t.AssignedToId,
+                AssignedTo = t.AssignedTo != null ? t.AssignedTo.FullName : null
+            })
+            .ToList();
+
+        return Ok(tickets);
+    }
+
+    // DELETE INCIDENT
+    [Authorize(Roles = "Admin")]
+    [HttpDelete("{id}")]
+    public IActionResult DeleteTicket(int id)
+    {
+        var ticket = _context.Tickets.Find(id);
+        if (ticket == null) return NotFound("Incident not found.");
+
+        _context.Tickets.Remove(ticket);
+        _context.SaveChanges();
+
+        return Ok(new { Message = "Incident deleted successfully." });
+    }
+
+    // DASHBOARD METRICS
+    [Authorize]
+    [HttpGet("dashboard")]
+    public IActionResult GetDashboard()
+    {
+        var role = User.FindFirst(ClaimTypes.Role)?.Value;
+        var userId = int.Parse(User.FindFirst(ClaimTypes.NameIdentifier)!.Value);
+
+        IQueryable<Ticket> query = _context.Tickets;
+        if (role == "Employee")
+        {
+            query = query.Where(t => t.UserId == userId);
+        }
+
+        var allIncidents = query.ToList();
+
+        int total = allIncidents.Count;
+        int newCount = allIncidents.Count(t => NormalizeStatus(t.Status) == "New");
+        int inProgressCount = allIncidents.Count(t => NormalizeStatus(t.Status) == "In Progress");
+        int resolvedCount = allIncidents.Count(t => NormalizeStatus(t.Status) == "Resolved");
+        int closedCount = allIncidents.Count(t => NormalizeStatus(t.Status) == "Closed");
+        int criticalCount = allIncidents.Count(t => NormalizePriority(t.Priority).Contains("Critical") || NormalizePriority(t.Priority).Contains("Yüksek") || NormalizePriority(t.Priority) == "High");
+
+        double slaRate = total > 0 ? Math.Round(((double)(resolvedCount + closedCount) / total) * 100, 1) : 100.0;
+
+        return Ok(new DashboardDto
+        {
+            TotalIncidents = total,
+            NewIncidents = newCount,
+            InProgressIncidents = inProgressCount,
+            ResolvedIncidents = resolvedCount,
+            ClosedIncidents = closedCount,
+            CriticalIncidents = criticalCount,
+            SlaComplianceRate = slaRate
+        });
+    }
+
+    // Helper functions to map old values to English
+    private static string NormalizeStatus(string status)
+    {
+        if (string.IsNullOrWhiteSpace(status)) return "New";
+        return status switch
+        {
+            "Bekliyor" => "New",
+            "Devam Ediyor" => "In Progress",
+            "Tamamlandı" => "Resolved",
+            _ => status
+        };
+    }
+
+    private static string NormalizePriority(string priority)
+    {
+        if (string.IsNullOrWhiteSpace(priority)) return "P3 - Medium";
+        return priority switch
+        {
+            "Düşük" => "P4 - Low",
+            "Orta" => "P3 - Medium",
+            "Yüksek" => "P1 - Critical",
+            _ => priority
+        };
+    }
+}

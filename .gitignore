@@ -1,0 +1,32 @@
+
+# Node.js / React
+node_modules/
+dist/
+.vite/
+
+# .NET / ASP.NET Core
+**/bin/
+**/obj/
+.vs/
+*.user
+*.suo
+
+# IDE
+.vscode/
+.idea/
+
+# Logs
+*.log
+
+# Ortam değişkenleri ve gizli bilgiler
+.env
+.env.*
+!.env.example
+**/appsettings.Development.json
+**/appsettings.Production.json
+**/secrets.json
+
+# Sistem dosyalari
+.DS_Store
+Thumbs.db
+backend/ITSupportAPI/appsettings.json

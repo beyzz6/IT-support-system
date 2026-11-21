@@ -1,0 +1,27 @@
+﻿
+Microsoft Visual Studio Solution File, Format Version 12.00
+# Visual Studio Version 17
+VisualStudioVersion = 17.0.31903.59
+MinimumVisualStudioVersion = 10.0.40219.1
+Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "backend", "backend", "{7F3EDAD8-DE26-427F-A0A0-FCC9486297EF}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "ITSupportAPI", "backend\ITSupportAPI\ITSupportAPI.csproj", "{277983EE-92F6-4290-900D-A96D36A2F9F7}"
+EndProject
+Global
+	GlobalSection(SolutionConfigurationPlatforms) = preSolution
+		Debug|Any CPU = Debug|Any CPU
+		Release|Any CPU = Release|Any CPU
+	EndGlobalSection
+	GlobalSection(SolutionProperties) = preSolution
+		HideSolutionNode = FALSE
+	EndGlobalSection
+	GlobalSection(ProjectConfigurationPlatforms) = postSolution
+		{277983EE-92F6-4290-900D-A96D36A2F9F7}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{277983EE-92F6-4290-900D-A96D36A2F9F7}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{277983EE-92F6-4290-900D-A96D36A2F9F7}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{277983EE-92F6-4290-900D-A96D36A2F9F7}.Release|Any CPU.Build.0 = Release|Any CPU
+	EndGlobalSection
+	GlobalSection(NestedProjects) = preSolution
+		{277983EE-92F6-4290-900D-A96D36A2F9F7} = {7F3EDAD8-DE26-427F-A0A0-FCC9486297EF}
+	EndGlobalSection
+EndGlobal
