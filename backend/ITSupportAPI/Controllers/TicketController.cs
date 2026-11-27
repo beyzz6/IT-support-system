@@ -48,7 +48,7 @@ public class TicketController : ControllerBase
     }
 
     // GET ALL TECHNICIANS (FOR ASSIGNMENT DROPDOWNS)
-    [Authorize(Roles = "Admin,Technician")]
+    [Authorize(Roles = "Admin")]
     [HttpGet("technicians")]
     public IActionResult GetTechnicians()
     {
@@ -88,10 +88,18 @@ public class TicketController : ControllerBase
                 .ThenInclude(h => h.User)
             .AsQueryable();
 
-        // If Employee, only show their own incidents
+        // Restrict incident listings by the caller's role.
         if (role == "Employee")
         {
             query = query.Where(t => t.UserId == userId);
+        }
+        else if (role == "Technician")
+        {
+            query = query.Where(t => t.AssignedToId == userId);
+        }
+        else if (role != "Admin")
+        {
+            return Forbid();
         }
 
         // Filters
@@ -170,7 +178,7 @@ public class TicketController : ControllerBase
 
         if (t == null) return NotFound("Incident not found.");
 
-        if (role == "Employee" && t.UserId != userId)
+        if (!CanAccessTicket(t, userId))
         {
             return Forbid();
         }
@@ -248,6 +256,7 @@ public class TicketController : ControllerBase
         if (ticket == null) return NotFound("Incident not found.");
 
         var userId = int.Parse(User.FindFirst(ClaimTypes.NameIdentifier)!.Value);
+        if (!CanAccessTicket(ticket, userId)) return Forbid();
 
         ticket.Status = updatedTicket.Status;
         ticket.Title = updatedTicket.Title;
@@ -276,6 +285,12 @@ public class TicketController : ControllerBase
         if (ticket == null) return NotFound("Incident not found.");
 
         var userId = int.Parse(User.FindFirst(ClaimTypes.NameIdentifier)!.Value);
+        if (!CanAccessTicket(ticket, userId)) return Forbid();
+
+        var validStatuses = new[] { "New", "In Progress", "Pending", "Resolved", "Closed" };
+        if (request.Status == null || !validStatuses.Contains(request.Status))
+            return BadRequest("Invalid incident status.");
+
         var oldStatus = NormalizeStatus(ticket.Status);
         ticket.Status = request.Status;
 
@@ -428,6 +443,14 @@ public class TicketController : ControllerBase
         {
             query = query.Where(t => t.UserId == userId);
         }
+        else if (role == "Technician")
+        {
+            query = query.Where(t => t.AssignedToId == userId);
+        }
+        else if (role != "Admin")
+        {
+            return Forbid();
+        }
 
         var allIncidents = query.ToList();
 
@@ -450,6 +473,14 @@ public class TicketController : ControllerBase
             CriticalIncidents = criticalCount,
             SlaComplianceRate = slaRate
         });
+    }
+
+    // Admin: all incidents; Employee: reported incidents; Technician: assigned incidents.
+    private bool CanAccessTicket(Ticket ticket, int userId)
+    {
+        return User.IsInRole("Admin") ||
+            (User.IsInRole("Employee") && ticket.UserId == userId) ||
+            (User.IsInRole("Technician") && ticket.AssignedToId == userId);
     }
 
     // Helper functions to map old values to English

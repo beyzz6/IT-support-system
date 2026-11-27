@@ -19,6 +19,14 @@ public class CommentController : ControllerBase
         _context = context;
     }
 
+    // Comments are visible only to an admin, the reporter, or the assigned technician.
+    private bool CanAccessTicket(Ticket ticket, int userId)
+    {
+        return User.IsInRole("Admin") ||
+            (User.IsInRole("Employee") && ticket.UserId == userId) ||
+            (User.IsInRole("Technician") && ticket.AssignedToId == userId);
+    }
+
     [Authorize]
     [HttpPost("{ticketId}")]
     public IActionResult AddComment(int ticketId, CreateCommentDto request)
@@ -35,6 +43,7 @@ public class CommentController : ControllerBase
         {
             return NotFound("Incident not found.");
         }
+        if (!CanAccessTicket(ticket, userId)) return Forbid();
 
         var comment = new Comment
         {
@@ -72,6 +81,13 @@ public class CommentController : ControllerBase
     [HttpGet("{ticketId}")]
     public IActionResult GetComments(int ticketId)
     {
+        if (!int.TryParse(User.FindFirst(ClaimTypes.NameIdentifier)?.Value, out var userId))
+            return Unauthorized();
+
+        var ticket = _context.Tickets.Find(ticketId);
+        if (ticket == null) return NotFound("Incident not found.");
+        if (!CanAccessTicket(ticket, userId)) return Forbid();
+
         var comments = _context.Comments
             .Include(c => c.User)
             .Where(c => c.TicketId == ticketId)

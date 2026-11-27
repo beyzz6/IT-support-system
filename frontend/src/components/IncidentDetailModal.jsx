@@ -20,7 +20,7 @@ function IncidentDetailModal({ incidentId, user, onClose, onRefresh }) {
     fetchIncidentDetails();
     fetchComments();
 
-    if (user?.role === "Admin" || user?.role === "Technician") {
+    if (user?.role === "Admin") {
       api.get("/Incident/technicians")
         .then(res => setTechnicians(res.data))
         .catch(err => console.error("Error fetching technicians:", err));
