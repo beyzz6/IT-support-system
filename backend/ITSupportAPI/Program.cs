@@ -5,7 +5,7 @@ using Microsoft.IdentityModel.Tokens;
 using System.Text;
 using Microsoft.OpenApi.Models;
 using System.Text.Json.Serialization;
-
+using System.Security.Claims;
 var builder = WebApplication.CreateBuilder(args);
 
 builder.Services.AddCors(options =>
@@ -19,7 +19,7 @@ builder.Services.AddCors(options =>
     });
 });
 
-// Veritabanı bağlantısı
+// SQL Server
 builder.Services.AddDbContext<ApplicationDbContext>(options =>
     options.UseSqlServer(
         builder.Configuration.GetConnectionString("DefaultConnection")));
@@ -55,21 +55,31 @@ builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
             ClockSkew = TimeSpan.Zero
         };
 
+        options.IncludeErrorDetails = false;
+
         options.Events = new JwtBearerEvents
         {
-            OnAuthenticationFailed = context =>
+            OnTokenValidated = async context =>
             {
-                Console.WriteLine("JWT HATASI:");
-                Console.WriteLine(context.Exception);
+                var userIdClaim = context.Principal?.FindFirst(ClaimTypes.NameIdentifier)?.Value;
+                var tokenRole = context.Principal?.FindFirst(ClaimTypes.Role)?.Value;
 
-                return Task.CompletedTask;
-            },
+                if (!int.TryParse(userIdClaim, out var userId) || string.IsNullOrEmpty(tokenRole))
+                {
+                    context.Fail("Invalid session claims.");
+                    return;
+                }
 
-            OnTokenValidated = context =>
-            {
-                Console.WriteLine("TOKEN DOĞRULANDI");
+                var db = context.HttpContext.RequestServices.GetRequiredService<ApplicationDbContext>();
+                var currentRole = await db.Users
+                    .Where(user => user.Id == userId)
+                    .Select(user => user.Role)
+                    .SingleOrDefaultAsync(context.HttpContext.RequestAborted);
 
-                return Task.CompletedTask;
+                if (currentRole != tokenRole)
+                {
+                    context.Fail("The user or role has changed.");
+                }
             }
         };
     });
@@ -118,6 +128,9 @@ app.UseHttpsRedirection();
 
 // CORS
 app.UseCors("AllowReactApp");
+
+app.UseExceptionHandler(errorApp => errorApp.Run(context =>
+    Results.Problem(statusCode: StatusCodes.Status500InternalServerError).ExecuteAsync(context)));
 
 // JWT
 app.UseAuthentication();

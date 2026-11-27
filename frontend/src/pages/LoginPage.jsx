@@ -24,16 +24,14 @@ function LoginPage() {
       localStorage.setItem("token", response.data.token);
       navigate("/dashboard");
     } catch (err) {
-      console.error(err);
+      const status = err.response?.status;
 
-      if (err.response?.data) {
-        setError(
-          typeof err.response.data === "string"
-            ? err.response.data
-            : "Invalid email address or password."
-        );
-      } else {
+      if (!status) {
         setError("Unable to connect to IT Incident authentication service.");
+      } else if (status === 400 || status === 401) {
+        setError("Invalid email address or password.");
+      } else {
+        setError("The authentication service could not complete sign-in. Please try again.");
       }
     } finally {
       setLoading(false);

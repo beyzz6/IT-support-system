@@ -5,6 +5,7 @@ import RegisterPage from "../pages/RegisterPage";
 import TicketListPage from "../pages/TicketListPage";
 import DashboardPage from "../pages/DashboardPage";
 import CreateTicketPage from "../pages/CreateTicketPage";
+import UserManagementPage from "../pages/UserManagementPage";
 
 import ProtectedRoute from "./ProtectedRoute";
 
@@ -56,6 +57,15 @@ function AppRoutes() {
           element={
             <ProtectedRoute>
               <CreateTicketPage />
+            </ProtectedRoute>
+          }
+        />
+
+        <Route
+          path="/users"
+          element={
+            <ProtectedRoute>
+              <UserManagementPage />
             </ProtectedRoute>
           }
         />

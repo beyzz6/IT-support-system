@@ -41,15 +41,13 @@ function RegisterPage() {
         navigate("/login");
       }, 1500);
     } catch (err) {
-      console.error(err);
-      if (err.response?.data) {
-        setError(
-          typeof err.response.data === "string"
-            ? err.response.data
-            : "An error occurred during account registration."
-        );
-      } else {
+      if (!err.response) {
         setError("Unable to connect to IT Incident authentication service.");
+      } else if (err.response.status === 400 &&
+        err.response.data === "An account with this email address already exists.") {
+        setError("An account with this email address already exists.");
+      } else {
+        setError("An error occurred during account registration.");
       }
     } finally {
       setLoading(false);
