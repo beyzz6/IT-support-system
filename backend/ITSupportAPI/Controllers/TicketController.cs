@@ -133,9 +133,9 @@ public class TicketController : ControllerBase
                 Id = t.Id,
                 Title = t.Title,
                 Description = t.Description,
-                Status = NormalizeStatus(t.Status),
+                Status = Ticket.NormalizeStatus(t.Status),
                 Category = string.IsNullOrEmpty(t.Category) ? "General IT" : t.Category,
-                Priority = NormalizePriority(t.Priority),
+                Priority = Ticket.NormalizePriority(t.Priority),
                 CreatedAt = t.CreatedAt,
                 UserId = t.UserId,
                 CreatedBy = t.User != null ? t.User.FullName : "Unknown",
@@ -188,9 +188,9 @@ public class TicketController : ControllerBase
             Id = t.Id,
             Title = t.Title,
             Description = t.Description,
-            Status = NormalizeStatus(t.Status),
+            Status = Ticket.NormalizeStatus(t.Status),
             Category = string.IsNullOrEmpty(t.Category) ? "General IT" : t.Category,
-            Priority = NormalizePriority(t.Priority),
+            Priority = Ticket.NormalizePriority(t.Priority),
             CreatedAt = t.CreatedAt,
             UserId = t.UserId,
             CreatedBy = t.User != null ? t.User.FullName : "Unknown",
@@ -258,7 +258,7 @@ public class TicketController : ControllerBase
         var userId = int.Parse(User.FindFirst(ClaimTypes.NameIdentifier)!.Value);
         if (!CanAccessTicket(ticket, userId)) return Forbid();
 
-        ticket.Status = updatedTicket.Status;
+        ticket.ChangeStatus(updatedTicket.Status, DateTime.UtcNow);
         ticket.Title = updatedTicket.Title;
         ticket.Description = updatedTicket.Description;
         if (!string.IsNullOrEmpty(updatedTicket.Priority)) ticket.Priority = updatedTicket.Priority;
@@ -272,7 +272,7 @@ public class TicketController : ControllerBase
             UserId = userId
         });
 
-        _context.SaveChanges();
+        if (!TrySaveTicketChanges()) return Conflict("The incident changed. Refresh and try again.");
         return Ok(ticket);
     }
 
@@ -291,8 +291,8 @@ public class TicketController : ControllerBase
         if (request.Status == null || !validStatuses.Contains(request.Status))
             return BadRequest("Invalid incident status.");
 
-        var oldStatus = NormalizeStatus(ticket.Status);
-        ticket.Status = request.Status;
+        var oldStatus = Ticket.NormalizeStatus(ticket.Status);
+        ticket.ChangeStatus(request.Status, DateTime.UtcNow);
 
         var note = string.IsNullOrWhiteSpace(request.Comment)
             ? $"Status changed from {oldStatus} to {request.Status}."
@@ -306,7 +306,7 @@ public class TicketController : ControllerBase
             UserId = userId
         });
 
-        _context.SaveChanges();
+        if (!TrySaveTicketChanges()) return Conflict("The incident changed. Refresh and try again.");
 
         return Ok(new { Message = "Incident status updated successfully.", Status = ticket.Status });
     }
@@ -330,7 +330,7 @@ public class TicketController : ControllerBase
         ticket.AssignedToId = technician.Id;
         if (ticket.Status == "Bekliyor" || ticket.Status == "New" || string.IsNullOrEmpty(ticket.Status))
         {
-            ticket.Status = "In Progress";
+            ticket.ChangeStatus("In Progress", DateTime.UtcNow);
         }
 
         _context.TicketHistories.Add(new TicketHistory
@@ -341,7 +341,7 @@ public class TicketController : ControllerBase
             UserId = adminUserId
         });
 
-        _context.SaveChanges();
+        if (!TrySaveTicketChanges()) return Conflict("The incident changed. Refresh and try again.");
 
         return Ok(new
         {
@@ -366,7 +366,7 @@ public class TicketController : ControllerBase
             return BadRequest("This incident is not assigned to you.");
         }
 
-        ticket.Status = "Resolved";
+        ticket.ChangeStatus("Resolved", DateTime.UtcNow);
 
         _context.TicketHistories.Add(new TicketHistory
         {
@@ -376,7 +376,7 @@ public class TicketController : ControllerBase
             UserId = userId
         });
 
-        _context.SaveChanges();
+        if (!TrySaveTicketChanges()) return Conflict("The incident changed. Refresh and try again.");
 
         return Ok(new
         {
@@ -401,9 +401,9 @@ public class TicketController : ControllerBase
                 Id = t.Id,
                 Title = t.Title,
                 Description = t.Description,
-                Status = NormalizeStatus(t.Status),
+                Status = Ticket.NormalizeStatus(t.Status),
                 Category = string.IsNullOrEmpty(t.Category) ? "General IT" : t.Category,
-                Priority = NormalizePriority(t.Priority),
+                Priority = Ticket.NormalizePriority(t.Priority),
                 CreatedAt = t.CreatedAt,
                 UserId = t.UserId,
                 CreatedBy = t.User != null ? t.User.FullName : "Unknown",
@@ -425,7 +425,7 @@ public class TicketController : ControllerBase
         if (ticket == null) return NotFound("Incident not found.");
 
         _context.Tickets.Remove(ticket);
-        _context.SaveChanges();
+        if (!TrySaveTicketChanges()) return Conflict("The incident changed. Refresh and try again.");
 
         return Ok(new { Message = "Incident deleted successfully." });
     }
@@ -455,11 +455,12 @@ public class TicketController : ControllerBase
         var allIncidents = query.ToList();
 
         int total = allIncidents.Count;
-        int newCount = allIncidents.Count(t => NormalizeStatus(t.Status) == "New");
-        int inProgressCount = allIncidents.Count(t => NormalizeStatus(t.Status) == "In Progress");
-        int resolvedCount = allIncidents.Count(t => NormalizeStatus(t.Status) == "Resolved");
-        int closedCount = allIncidents.Count(t => NormalizeStatus(t.Status) == "Closed");
-        int criticalCount = allIncidents.Count(t => NormalizePriority(t.Priority).Contains("Critical") || NormalizePriority(t.Priority).Contains("Yüksek") || NormalizePriority(t.Priority) == "High");
+        int newCount = allIncidents.Count(t => Ticket.NormalizeStatus(t.Status) == "New");
+        int pendingCount = allIncidents.Count(t => Ticket.NormalizeStatus(t.Status) == "Pending");
+        int inProgressCount = allIncidents.Count(t => Ticket.NormalizeStatus(t.Status) == "In Progress");
+        int resolvedCount = allIncidents.Count(t => Ticket.NormalizeStatus(t.Status) == "Resolved");
+        int closedCount = allIncidents.Count(t => Ticket.NormalizeStatus(t.Status) == "Closed");
+        int criticalCount = allIncidents.Count(t => Ticket.NormalizePriority(t.Priority) == "P1 - Critical");
 
         double slaRate = total > 0 ? Math.Round(((double)(resolvedCount + closedCount) / total) * 100, 1) : 100.0;
 
@@ -467,6 +468,7 @@ public class TicketController : ControllerBase
         {
             TotalIncidents = total,
             NewIncidents = newCount,
+            PendingIncidents = pendingCount,
             InProgressIncidents = inProgressCount,
             ResolvedIncidents = resolvedCount,
             ClosedIncidents = closedCount,
@@ -483,28 +485,17 @@ public class TicketController : ControllerBase
             (User.IsInRole("Technician") && ticket.AssignedToId == userId);
     }
 
-    // Helper functions to map old values to English
-    private static string NormalizeStatus(string status)
+    private bool TrySaveTicketChanges()
     {
-        if (string.IsNullOrWhiteSpace(status)) return "New";
-        return status switch
+        try
         {
-            "Bekliyor" => "New",
-            "Devam Ediyor" => "In Progress",
-            "Tamamlandı" => "Resolved",
-            _ => status
-        };
+            _context.SaveChanges();
+            return true;
+        }
+        catch (DbUpdateConcurrencyException)
+        {
+            return false;
+        }
     }
 
-    private static string NormalizePriority(string priority)
-    {
-        if (string.IsNullOrWhiteSpace(priority)) return "P3 - Medium";
-        return priority switch
-        {
-            "Düşük" => "P4 - Low",
-            "Orta" => "P3 - Medium",
-            "Yüksek" => "P1 - Critical",
-            _ => priority
-        };
-    }
 }

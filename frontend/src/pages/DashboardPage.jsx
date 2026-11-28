@@ -13,10 +13,6 @@ function DashboardPage() {
   const [selectedIncidentId, setSelectedIncidentId] = useState(null);
   const [searchQuery, setSearchQuery] = useState("");
 
-  useEffect(() => {
-    loadData();
-  }, []);
-
   const loadData = async () => {
     setLoading(true);
     try {
@@ -34,6 +30,11 @@ function DashboardPage() {
       setLoading(false);
     }
   };
+
+  useEffect(() => {
+    const request = setTimeout(loadData, 0);
+    return () => clearTimeout(request);
+  }, []);
 
   const filteredIncidents = incidents.filter((inc) => {
     if (!searchQuery) return true;
@@ -111,7 +112,7 @@ function DashboardPage() {
               />
               <DashboardCard
                 title="New / Pending"
-                value={dashboard?.newIncidents ?? 0}
+                value={(dashboard?.newIncidents ?? 0) + (dashboard?.pendingIncidents ?? 0)}
                 icon="bi-exclamation-diamond-fill"
                 color="linear-gradient(135deg, #0284c7, #0369a1)"
                 subtitle="Awaiting technician review"

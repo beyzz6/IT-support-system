@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import api from "../services/api";
 
 function IncidentDetailModal({ incidentId, user, onClose, onRefresh }) {
@@ -14,20 +14,7 @@ function IncidentDetailModal({ incidentId, user, onClose, onRefresh }) {
   const [assigning, setAssigning] = useState(false);
   const [activeTab, setActiveTab] = useState("overview"); // overview, timeline, comments
 
-  useEffect(() => {
-    if (!incidentId) return;
-
-    fetchIncidentDetails();
-    fetchComments();
-
-    if (user?.role === "Admin") {
-      api.get("/Incident/technicians")
-        .then(res => setTechnicians(res.data))
-        .catch(err => console.error("Error fetching technicians:", err));
-    }
-  }, [incidentId]);
-
-  const fetchIncidentDetails = () => {
+  const fetchIncidentDetails = useCallback(() => {
     setLoading(true);
     api.get(`/Incident/${incidentId}`)
       .then(res => {
@@ -42,13 +29,27 @@ function IncidentDetailModal({ incidentId, user, onClose, onRefresh }) {
         console.error("Error loading incident details:", err);
         setLoading(false);
       });
-  };
+  }, [incidentId]);
 
-  const fetchComments = () => {
+  const fetchComments = useCallback(() => {
     api.get(`/Comment/${incidentId}`)
       .then(res => setComments(res.data))
       .catch(err => console.error("Error loading comments:", err));
-  };
+  }, [incidentId]);
+
+  useEffect(() => {
+    if (!incidentId) return;
+
+    const request = setTimeout(fetchIncidentDetails, 0);
+    fetchComments();
+
+    if (user?.role === "Admin") {
+      api.get("/Incident/technicians")
+        .then(res => setTechnicians(res.data))
+        .catch(err => console.error("Error fetching technicians:", err));
+    }
+    return () => clearTimeout(request);
+  }, [incidentId, fetchIncidentDetails, fetchComments, user?.role]);
 
   const handleAssignTechnician = async () => {
     if (!selectedTechId) return;

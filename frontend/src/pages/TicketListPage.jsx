@@ -16,10 +16,6 @@ function TicketListPage() {
   const [priorityFilter, setPriorityFilter] = useState("");
   const [categoryFilter, setCategoryFilter] = useState("");
 
-  useEffect(() => {
-    fetchUserAndIncidents();
-  }, []);
-
   const fetchUserAndIncidents = async () => {
     setLoading(true);
     try {
@@ -34,6 +30,11 @@ function TicketListPage() {
       setLoading(false);
     }
   };
+
+  useEffect(() => {
+    const request = setTimeout(fetchUserAndIncidents, 0);
+    return () => clearTimeout(request);
+  }, []);
 
   const handleDelete = async (id, e) => {
     e.stopPropagation();

@@ -19,6 +19,10 @@ public class ApplicationDbContext : DbContext
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
+        // Reject concurrent changes based on an older resolution state.
+        modelBuilder.Entity<Ticket>().Property(t => t.Status).IsConcurrencyToken();
+        modelBuilder.Entity<Ticket>().Property(t => t.ResolvedAt).IsConcurrencyToken();
+
         modelBuilder.Entity<Ticket>()
             .HasOne(t => t.User)
             .WithMany(u => u.Tickets)

@@ -6,6 +6,7 @@ import TicketListPage from "../pages/TicketListPage";
 import DashboardPage from "../pages/DashboardPage";
 import CreateTicketPage from "../pages/CreateTicketPage";
 import UserManagementPage from "../pages/UserManagementPage";
+import TechnicianPerformancePage from "../pages/TechnicianPerformancePage";
 
 import ProtectedRoute from "./ProtectedRoute";
 
@@ -66,6 +67,15 @@ function AppRoutes() {
           element={
             <ProtectedRoute>
               <UserManagementPage />
+            </ProtectedRoute>
+          }
+        />
+
+        <Route
+          path="/analytics"
+          element={
+            <ProtectedRoute requiredRole="Admin">
+              <TechnicianPerformancePage />
             </ProtectedRoute>
           }
         />
