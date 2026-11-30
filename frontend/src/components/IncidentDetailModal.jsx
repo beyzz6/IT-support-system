@@ -1,3 +1,4 @@
+import { SlaBadge, SlaDeadline, SlaDuration } from "./SlaStatus";
 import { useCallback, useEffect, useState } from "react";
 import api from "../services/api";
 
@@ -155,6 +156,17 @@ function IncidentDetailModal({ incidentId, user, onClose, onRefresh }) {
               </div>
             ) : incident ? (
               <>
+                <section className="border rounded-3 p-3 mb-4">
+                  <h5 className="h6">Service Level Agreement <SlaBadge sla={incident.sla} /></h5>
+                  <dl className="row small mb-0">
+                    <dt className="col-sm-4">Target</dt><dd className="col-sm-8"><SlaDuration hours={incident.sla?.targetHours} /></dd>
+                    <dt className="col-sm-4">Deadline</dt><dd className="col-sm-8"><SlaDeadline value={incident.sla?.deadlineUtc} /></dd>
+                    <dt className="col-sm-4">Resolved at</dt><dd className="col-sm-8"><SlaDeadline value={incident.sla?.resolvedAtUtc} /></dd>
+                    <dt className="col-sm-4">Elapsed</dt><dd className="col-sm-8"><SlaDuration hours={incident.sla?.elapsedHours} /></dd>
+                    <dt className="col-sm-4">Remaining</dt><dd className="col-sm-8"><SlaDuration hours={incident.sla?.remainingHours} /></dd>
+                    <dt className="col-sm-4">Breach duration</dt><dd className="col-sm-8"><SlaDuration hours={incident.sla?.breachHours} /></dd>
+                  </dl>
+                </section>
                 {/* Navigation Tabs */}
                 <ul className="nav nav-tabs mb-4 border-bottom">
                   <li className="nav-item">
@@ -301,12 +313,6 @@ function IncidentDetailModal({ incidentId, user, onClose, onRefresh }) {
                             <span className="text-dark">{new Date(incident.createdAt).toLocaleString()}</span>
                           </div>
 
-                          <div className="d-flex justify-content-between">
-                            <span className="text-muted">SLA Expected:</span>
-                            <span className="badge bg-success bg-opacity-10 text-success fw-semibold">
-                              <i className="bi bi-check-circle me-1"></i>On Track
-                            </span>
-                          </div>
                         </div>
                       </div>
                     </div>

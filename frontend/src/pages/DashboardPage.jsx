@@ -130,7 +130,6 @@ function DashboardPage() {
                 icon="bi-check-circle-fill"
                 color="linear-gradient(135deg, #059669, #047857)"
                 subtitle="Finalized issues"
-                trend="100% Verified"
               />
             </div>
 
@@ -143,7 +142,7 @@ function DashboardPage() {
                       <i className="bi bi-bar-chart-line-fill me-2 text-primary"></i>Service Level Agreement (SLA) Performance
                     </h6>
                     <span className="badge bg-success bg-opacity-10 text-success fw-bold px-3 py-1.5 rounded-pill">
-                      SLA Rate: {dashboard?.slaComplianceRate ?? 100}%
+                      {dashboard?.slaComplianceRate == null ? "N/A" : `${dashboard.slaComplianceRate}%`}
                     </span>
                   </div>
 
@@ -151,12 +150,11 @@ function DashboardPage() {
                     <div
                       className="progress-bar bg-success"
                       role="progressbar"
-                      style={{ width: `${dashboard?.slaComplianceRate ?? 100}%` }}
+                      style={{ width: `${dashboard?.slaComplianceRate ?? 0}%` }}
                     ></div>
                   </div>
                   <div className="d-flex justify-content-between text-muted" style={{ fontSize: "0.78rem" }}>
-                    <span>Target Resolution SLA: 95.0%</span>
-                    <span>System Status: <strong className="text-success">Optimal</strong></span>
+                    <span>Incidents resolved within their SLA target</span>
                   </div>
                 </div>
               </div>

@@ -1,3 +1,4 @@
+using ITSupportAPI.Models;
 using ITSupportAPI.Data;
 using ITSupportAPI.DTOs;
 using Microsoft.EntityFrameworkCore;
@@ -46,24 +47,19 @@ public class TicketService : ITicketService
 
     public DashboardDto GetDashboard()
     {
-        var total = _context.Tickets.Count();
-        var newCount = _context.Tickets.Count(t => t.Status == "Bekliyor" || t.Status == "New");
-        var inProgress = _context.Tickets.Count(t => t.Status == "Devam Ediyor" || t.Status == "In Progress");
-        var resolved = _context.Tickets.Count(t => t.Status == "Tamamlandı" || t.Status == "Resolved");
-        var closed = _context.Tickets.Count(t => t.Status == "Closed");
-        var critical = _context.Tickets.Count(t => t.Priority.Contains("Critical") || t.Priority.Contains("Yüksek") || t.Priority == "High");
-
-        double slaRate = total > 0 ? Math.Round(((double)(resolved + closed) / total) * 100, 1) : 100.0;
+        var tickets = _context.Tickets.AsNoTracking().ToList();
+        var statuses = tickets.ToLookup(ticket => Ticket.NormalizeStatus(ticket.Status));
 
         return new DashboardDto
         {
-            TotalIncidents = total,
-            NewIncidents = newCount,
-            InProgressIncidents = inProgress,
-            ResolvedIncidents = resolved,
-            ClosedIncidents = closed,
-            CriticalIncidents = critical,
-            SlaComplianceRate = slaRate
+            TotalIncidents = tickets.Count,
+            NewIncidents = statuses["New"].Count(),
+            PendingIncidents = statuses["Pending"].Count(),
+            InProgressIncidents = statuses["In Progress"].Count(),
+            ResolvedIncidents = statuses["Resolved"].Count(),
+            ClosedIncidents = statuses["Closed"].Count(),
+            CriticalIncidents = tickets.Count(ticket => Ticket.NormalizePriority(ticket.Priority) == "P1 - Critical"),
+            SlaComplianceRate = SlaService.ComplianceRate(tickets, DateTime.UtcNow)
         };
     }
 }

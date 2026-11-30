@@ -141,6 +141,14 @@ function Navbar() {
                 </Link>
               </li>
             )}
+            {user?.role === "Admin" && (
+              <li className="nav-item">
+                <Link className={`nav-link px-3 rounded-3 fw-semibold ${isActive("/sla")
+                  ? "active bg-white bg-opacity-10 text-white" : "text-white-50"}`} to="/sla">
+                  <i className="bi bi-stopwatch me-2" aria-hidden="true"></i>SLA Management
+                </Link>
+              </li>
+            )}
           </ul>
 
           {/* USER PROFILE */}

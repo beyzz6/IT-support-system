@@ -1,3 +1,4 @@
+import { SlaBadge } from "../components/SlaStatus";
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import api from "../services/api";
@@ -225,6 +226,7 @@ function TicketListPage() {
                     <th>Category</th>
                     <th>Priority</th>
                     <th>Status</th>
+                    <th>SLA</th>
                     <th>Reported By</th>
                     <th>Assigned Tech</th>
                     <th>Created</th>
@@ -265,6 +267,7 @@ function TicketListPage() {
                           {inc.status}
                         </span>
                       </td>
+                      <td><SlaBadge sla={inc.sla} /></td>
                       <td>
                         <span className="fw-medium text-dark">{inc.createdBy}</span>
                       </td>

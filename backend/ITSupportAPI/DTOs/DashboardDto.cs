@@ -9,7 +9,7 @@ public class DashboardDto
     public int ResolvedIncidents { get; set; }
     public int ClosedIncidents { get; set; }
     public int CriticalIncidents { get; set; }
-    public double SlaComplianceRate { get; set; }
+    public double? SlaComplianceRate { get; set; }
 
     // Legacy support properties for backwards compatibility
     public int TotalTickets => TotalIncidents;

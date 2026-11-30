@@ -5,6 +5,7 @@ using ITSupportAPI.Data;
 using Microsoft.AspNetCore.Authorization;
 using System.Security.Claims;
 using ITSupportAPI.DTOs;
+using ITSupportAPI.Services;
 
 namespace ITSupportAPI.Controllers;
 
@@ -126,6 +127,7 @@ public class TicketController : ControllerBase
                                      t.Id.ToString().Contains(s));
         }
 
+        var utcNow = DateTime.UtcNow;
         var incidents = query
             .OrderByDescending(t => t.CreatedAt)
             .Select(t => new TicketResponseDto
@@ -137,6 +139,7 @@ public class TicketController : ControllerBase
                 Category = string.IsNullOrEmpty(t.Category) ? "General IT" : t.Category,
                 Priority = Ticket.NormalizePriority(t.Priority),
                 CreatedAt = t.CreatedAt,
+                Sla = SlaService.Evaluate(t.CreatedAt, t.ResolvedAt, t.Status, t.SlaTargetHours, utcNow),
                 UserId = t.UserId,
                 CreatedBy = t.User != null ? t.User.FullName : "Unknown",
                 CreatedByEmail = t.User != null ? t.User.Email : null,
@@ -192,6 +195,7 @@ public class TicketController : ControllerBase
             Category = string.IsNullOrEmpty(t.Category) ? "General IT" : t.Category,
             Priority = Ticket.NormalizePriority(t.Priority),
             CreatedAt = t.CreatedAt,
+            Sla = SlaService.Evaluate(t.CreatedAt, t.ResolvedAt, t.Status, t.SlaTargetHours, DateTime.UtcNow),
             UserId = t.UserId,
             CreatedBy = t.User != null ? t.User.FullName : "Unknown",
             CreatedByEmail = t.User != null ? t.User.Email : null,
@@ -219,6 +223,9 @@ public class TicketController : ControllerBase
         if (userIdClaim == null) return Unauthorized();
         int userId = int.Parse(userIdClaim.Value);
 
+        var targetHours = SlaService.TargetHours(request.Priority);
+        if (targetHours is null) return BadRequest("Invalid incident priority.");
+
         var incident = new Ticket
         {
             Title = request.Title,
@@ -227,6 +234,7 @@ public class TicketController : ControllerBase
             Priority = string.IsNullOrWhiteSpace(request.Priority) ? "P3 - Medium" : request.Priority,
             Status = "New",
             CreatedAt = DateTime.UtcNow,
+            SlaTargetHours = targetHours,
             UserId = userId
         };
 
@@ -391,6 +399,7 @@ public class TicketController : ControllerBase
     public IActionResult GetMyAssignedTickets()
     {
         var technicianId = int.Parse(User.FindFirst(ClaimTypes.NameIdentifier)!.Value);
+        var utcNow = DateTime.UtcNow;
 
         var tickets = _context.Tickets
             .Include(t => t.User)
@@ -405,6 +414,7 @@ public class TicketController : ControllerBase
                 Category = string.IsNullOrEmpty(t.Category) ? "General IT" : t.Category,
                 Priority = Ticket.NormalizePriority(t.Priority),
                 CreatedAt = t.CreatedAt,
+                Sla = SlaService.Evaluate(t.CreatedAt, t.ResolvedAt, t.Status, t.SlaTargetHours, utcNow),
                 UserId = t.UserId,
                 CreatedBy = t.User != null ? t.User.FullName : "Unknown",
                 CreatedByEmail = t.User != null ? t.User.Email : null,
@@ -462,8 +472,6 @@ public class TicketController : ControllerBase
         int closedCount = allIncidents.Count(t => Ticket.NormalizeStatus(t.Status) == "Closed");
         int criticalCount = allIncidents.Count(t => Ticket.NormalizePriority(t.Priority) == "P1 - Critical");
 
-        double slaRate = total > 0 ? Math.Round(((double)(resolvedCount + closedCount) / total) * 100, 1) : 100.0;
-
         return Ok(new DashboardDto
         {
             TotalIncidents = total,
@@ -473,7 +481,7 @@ public class TicketController : ControllerBase
             ResolvedIncidents = resolvedCount,
             ClosedIncidents = closedCount,
             CriticalIncidents = criticalCount,
-            SlaComplianceRate = slaRate
+            SlaComplianceRate = SlaService.ComplianceRate(allIncidents, DateTime.UtcNow)
         });
     }
 

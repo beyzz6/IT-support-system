@@ -1,3 +1,4 @@
+import SlaManagementPage from "../pages/SlaManagementPage";
 import { BrowserRouter, Routes, Route, Navigate } from "react-router-dom";
 
 import LoginPage from "../pages/LoginPage";
@@ -79,6 +80,8 @@ function AppRoutes() {
             </ProtectedRoute>
           }
         />
+
+        <Route path="/sla" element={<ProtectedRoute requiredRole="Admin"><SlaManagementPage /></ProtectedRoute>} />
 
         <Route path="*" element={<Navigate to="/login" replace />} />
       </Routes>

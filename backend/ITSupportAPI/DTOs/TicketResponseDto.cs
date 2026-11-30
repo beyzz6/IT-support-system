@@ -1,3 +1,5 @@
+using ITSupportAPI.Services;
+
 namespace ITSupportAPI.DTOs;
 
 public class HistoryDto
@@ -17,6 +19,7 @@ public class TicketResponseDto
     public string Category { get; set; } = string.Empty;
     public string Priority { get; set; } = string.Empty;
     public DateTime CreatedAt { get; set; }
+    public SlaEvaluation? Sla { get; set; }
 
     public int UserId { get; set; }
     public string CreatedBy { get; set; } = string.Empty;

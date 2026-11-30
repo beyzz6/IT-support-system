@@ -82,6 +82,9 @@ namespace ITSupportAPI.Migrations
                         .IsConcurrencyToken()
                         .HasColumnType("datetime2");
 
+                    b.Property<int?>("SlaTargetHours")
+                        .HasColumnType("int");
+
                     b.Property<string>("Status")
                         .IsConcurrencyToken()
                         .IsRequired()
