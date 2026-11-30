@@ -17,6 +17,7 @@ public class ApplicationDbContext : DbContext
     public DbSet<Comment> Comments { get; set; }
     public DbSet<TicketHistory> TicketHistories { get; set; }
     public DbSet<Notification> Notifications { get; set; }
+    public DbSet<TicketAttachment> TicketAttachments { get; set; }
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -35,6 +36,16 @@ public class ApplicationDbContext : DbContext
         notifications.HasIndex(n => new { n.UserId, n.CreatedAt, n.Id }).IsDescending(false, true, true);
         notifications.HasIndex(n => new { n.UserId, n.IsRead, n.CreatedAt, n.Id }).IsDescending(false, false, true, true);
         notifications.HasIndex(n => new { n.UserId, n.DeduplicationKey }).IsUnique();
+
+        var attachments = modelBuilder.Entity<TicketAttachment>();
+        attachments.Property(a => a.OriginalFileName).HasMaxLength(180);
+        attachments.Property(a => a.StoredFileName).HasMaxLength(32).IsUnicode(false);
+        attachments.Property(a => a.ContentType).HasMaxLength(40).IsUnicode(false);
+        attachments.Property(a => a.SHA256Hash).HasMaxLength(64).IsUnicode(false).IsFixedLength();
+        attachments.HasIndex(a => a.StoredFileName).IsUnique();
+        attachments.HasIndex(a => new { a.TicketId, a.CreatedAt, a.Id });
+        attachments.HasOne(a => a.Ticket).WithMany().HasForeignKey(a => a.TicketId).OnDelete(DeleteBehavior.Cascade);
+        attachments.HasOne<User>().WithMany().HasForeignKey(a => a.UploadedById).OnDelete(DeleteBehavior.Restrict);
 
         modelBuilder.Entity<Ticket>()
             .HasOne(t => t.User)

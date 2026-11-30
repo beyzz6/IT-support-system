@@ -36,6 +36,10 @@ public sealed class NotificationService(ApplicationDbContext db, NotificationDel
     public Task CommentAddedAsync(Ticket ticket, int actor) =>
         QueueAsync(ticket, actor, "CommentAdded", "New comment", "A comment was added to an incident.");
 
+    public Task AttachmentUploadedAsync(Ticket ticket, int actor, CancellationToken cancellationToken) =>
+        QueueAsync(ticket, actor, "AttachmentUploaded", "New attachment", "A file was added to an incident.",
+            cancellationToken: cancellationToken);
+
     public Task StatusChangedAsync(Ticket ticket, string previousStatus, int actor)
     {
         var status = Ticket.NormalizeStatus(ticket.Status);

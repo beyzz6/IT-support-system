@@ -9,6 +9,7 @@ using System.Security.Claims;
 using ITSupportAPI.Hubs;
 using ITSupportAPI.Services;
 using Microsoft.AspNetCore.SignalR;
+using Microsoft.AspNetCore.RateLimiting;
 var builder = WebApplication.CreateBuilder(args);
 const string frontendOrigin = "http://localhost:5173";
 
@@ -19,6 +20,18 @@ builder.Services.AddSingleton<IUserIdProvider, NotificationUserIdProvider>();
 builder.Services.AddSingleton<NotificationDelivery>();
 builder.Services.AddScoped<NotificationService>();
 builder.Services.AddHostedService<SlaNotificationWorker>();
+builder.Services.AddSingleton<AttachmentStorage>();
+builder.Services.AddScoped<AttachmentService>();
+builder.Services.AddHostedService<AttachmentCleanupWorker>();
+builder.Services.AddRateLimiter(options =>
+{
+    options.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
+    options.AddConcurrencyLimiter("attachment-upload", limiter =>
+    {
+        limiter.PermitLimit = 4;
+        limiter.QueueLimit = 0;
+    });
+});
 
 builder.Services.AddCors(options =>
 {
@@ -159,6 +172,7 @@ app.UseExceptionHandler(errorApp => errorApp.Run(context =>
 app.UseAuthentication();
 
 app.UseAuthorization();
+app.UseRateLimiter();
 
 app.MapControllers();
 app.MapHub<NotificationHub>(NotificationHub.Path, options => options.CloseOnAuthenticationExpiration = true);

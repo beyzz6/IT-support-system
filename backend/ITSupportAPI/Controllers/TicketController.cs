@@ -443,13 +443,18 @@ public class TicketController : ControllerBase
     // DELETE INCIDENT
     [Authorize(Roles = "Admin")]
     [HttpDelete("{id}")]
-    public async Task<IActionResult> DeleteTicket(int id)
+    public async Task<IActionResult> DeleteTicket(int id, [FromServices] AttachmentService attachments,
+        [FromServices] AttachmentStorage storage, CancellationToken cancellationToken)
     {
-        var ticket = _context.Tickets.Find(id);
+        await using var transaction = await _context.Database.BeginTransactionAsync(cancellationToken);
+        var ticket = await attachments.LockTicketAsync(id, cancellationToken);
         if (ticket == null) return NotFound("Incident not found.");
 
+        var files = await attachments.ForTicket(id).Select(a => a.StoredFileName).ToListAsync(cancellationToken);
         _context.Tickets.Remove(ticket);
         if (!await TrySaveTicketChangesAsync()) return Conflict("The incident changed. Refresh and try again.");
+        await transaction.CommitAsync(CancellationToken.None);
+        foreach (var file in files) storage.Delete(file);
 
         return Ok(new { Message = "Incident deleted successfully." });
     }

@@ -5,6 +5,7 @@ const icons = {
   TicketAssigned: "bi-person-check",
   TicketReassigned: "bi-person-gear",
   CommentAdded: "bi-chat-left-text",
+  AttachmentUploaded: "bi-paperclip",
   StatusChanged: "bi-arrow-repeat",
   TicketResolved: "bi-check-circle",
   TicketReopened: "bi-arrow-counterclockwise",

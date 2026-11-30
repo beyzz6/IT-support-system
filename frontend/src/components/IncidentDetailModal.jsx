@@ -1,3 +1,4 @@
+import IncidentAttachments from "./IncidentAttachments";
 import { SlaBadge, SlaDeadline, SlaDuration } from "./SlaStatus";
 import { useCallback, useEffect, useState } from "react";
 import api from "../services/api";
@@ -13,10 +14,10 @@ function IncidentDetailModal({ incidentId, user, onClose, onRefresh }) {
   const [newComment, setNewComment] = useState("");
   const [submittingComment, setSubmittingComment] = useState(false);
   const [assigning, setAssigning] = useState(false);
-  const [activeTab, setActiveTab] = useState("overview"); // overview, timeline, comments
+  const [activeTab, setActiveTab] = useState("overview");
 
-  const fetchIncidentDetails = useCallback(() => {
-    setLoading(true);
+  const fetchIncidentDetails = useCallback((showLoading = true) => {
+    if (showLoading) setLoading(true);
     api.get(`/Incident/${incidentId}`)
       .then(res => {
         setIncident(res.data);
@@ -193,7 +194,16 @@ function IncidentDetailModal({ incidentId, user, onClose, onRefresh }) {
                       <i className="bi bi-chat-left-text me-1.5"></i>Comments ({comments.length})
                     </button>
                   </li>
+                  <li className="nav-item">
+                    <button type="button"
+                      className={`nav-link fw-semibold ${activeTab === "attachments" ? "active text-primary border-primary border-bottom-2" : "text-muted"}`}
+                      onClick={() => setActiveTab("attachments")}>
+                      <i className="bi bi-paperclip me-1" aria-hidden="true" />Attachments
+                    </button>
+                  </li>
                 </ul>
+
+                {activeTab === "attachments" && <IncidentAttachments incidentId={incidentId} onChange={() => fetchIncidentDetails(false)} />}
 
                 {/* TAB 1: OVERVIEW */}
                 {activeTab === "overview" && (

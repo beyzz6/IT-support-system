@@ -1,12 +1,19 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useNavigate, Link } from "react-router-dom";
 import api from "../services/api";
 import Navbar from "../components/Navbar";
+import AttachmentPicker, { AttachmentProgress } from "../components/AttachmentPicker";
+import { uploadAttachments } from "../services/attachments";
 
 function CreateTicketPage() {
   const navigate = useNavigate();
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState("");
+  const [files, setFiles] = useState([]);
+  const [progress, setProgress] = useState(null);
+  const [createdId, setCreatedId] = useState(null);
+  const request = useRef(null);
+  useEffect(() => () => request.current?.abort(), []);
 
   const [incident, setIncident] = useState({
     title: "",
@@ -24,6 +31,7 @@ function CreateTicketPage() {
 
   const handleSubmit = async (e) => {
     e.preventDefault();
+    if (createdId || submitting) return;
     if (!incident.title.trim() || !incident.description.trim()) {
       setError("Please fill out all required incident details.");
       return;
@@ -31,15 +39,30 @@ function CreateTicketPage() {
 
     setSubmitting(true);
     setError("");
+    const controller = new AbortController();
+    request.current = controller;
 
     try {
-      await api.post("/Incident", incident);
+      const { data } = await api.post("/Incident", incident, { signal: controller.signal });
+      if (controller.signal.aborted) return;
+      if (files.length) {
+        setCreatedId(data.id);
+        const failures = await uploadAttachments(data.id, files, setProgress, controller.signal);
+        if (controller.signal.aborted) return;
+        setFiles(failures.map(({ file }) => file));
+        if (failures.length) {
+          setError(`Incident INC-${data.id} was created. ${files.length - failures.length} of ${files.length} files uploaded. ${failures.map(({ file, message }) => `${file.name}: ${message}`).join(" ")}`);
+          return;
+        }
+      }
       navigate("/incidents");
     } catch (err) {
-      console.error(err);
-      setError(err.response?.data?.message || err.response?.data || "Failed to submit incident report.");
+      if (!controller.signal.aborted) setError(err.response?.data?.message || "Failed to submit incident report.");
     } finally {
-      setSubmitting(false);
+      if (!controller.signal.aborted) {
+        setProgress(null);
+        setSubmitting(false);
+      }
     }
   };
 
@@ -65,7 +88,9 @@ function CreateTicketPage() {
           {/* Main Incident Form */}
           <div className="col-lg-8">
             <div className="card enterprise-card p-4">
-              {error && <div className="alert alert-danger py-2">{error}</div>}
+              {error && <div className="alert alert-danger py-2" role="alert">{error}
+                {createdId && <Link className="alert-link d-block" to={`/incidents?incident=${createdId}`}>Open incident to retry the failed files</Link>}
+              </div>}
 
               <form onSubmit={handleSubmit}>
                 <div className="mb-3">
@@ -132,6 +157,8 @@ function CreateTicketPage() {
                   ></textarea>
                 </div>
 
+                {(!createdId || submitting) && <AttachmentPicker files={files} onFiles={setFiles} disabled={submitting} />}
+                <AttachmentProgress progress={progress} />
                 <div className="d-flex align-items-center justify-content-end gap-2">
                   <Link to="/incidents" className="btn btn-light px-4 fw-semibold border">
                     Cancel
@@ -139,7 +166,7 @@ function CreateTicketPage() {
                   <button
                     type="submit"
                     className="btn btn-primary px-4 fw-semibold shadow-sm"
-                    disabled={submitting}
+                    disabled={submitting || Boolean(createdId)}
                   >
                     {submitting ? (
                       <>
