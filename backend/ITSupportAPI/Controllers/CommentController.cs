@@ -5,6 +5,7 @@ using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using System.Security.Claims;
 using Microsoft.EntityFrameworkCore;
+using ITSupportAPI.Services;
 
 namespace ITSupportAPI.Controllers;
 
@@ -13,10 +14,12 @@ namespace ITSupportAPI.Controllers;
 public class CommentController : ControllerBase
 {
     private readonly ApplicationDbContext _context;
+    private readonly NotificationService _notifications;
 
-    public CommentController(ApplicationDbContext context)
+    public CommentController(ApplicationDbContext context, NotificationService notifications)
     {
         _context = context;
+        _notifications = notifications;
     }
 
     // Comments are visible only to an admin, the reporter, or the assigned technician.
@@ -29,7 +32,7 @@ public class CommentController : ControllerBase
 
     [Authorize]
     [HttpPost("{ticketId}")]
-    public IActionResult AddComment(int ticketId, CreateCommentDto request)
+    public async Task<IActionResult> AddComment(int ticketId, CreateCommentDto request)
     {
         if (string.IsNullOrWhiteSpace(request.Content))
         {
@@ -65,7 +68,9 @@ public class CommentController : ControllerBase
             UserId = userId
         });
 
-        _context.SaveChanges();
+        await _notifications.CommentAddedAsync(ticket, userId);
+        await _context.SaveChangesAsync();
+        await _notifications.PublishAsync();
 
         return Ok(new
         {

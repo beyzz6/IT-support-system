@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { useNavigate, Link } from "react-router-dom";
 import api from "../services/api";
+import { setSessionToken } from "../services/session";
 
 function LoginPage() {
   const navigate = useNavigate();
@@ -21,7 +22,7 @@ function LoginPage() {
         password,
       });
 
-      localStorage.setItem("token", response.data.token);
+      setSessionToken(response.data.token);
       navigate("/dashboard");
     } catch (err) {
       const status = err.response?.status;

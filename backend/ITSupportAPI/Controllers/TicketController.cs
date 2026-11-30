@@ -15,10 +15,12 @@ namespace ITSupportAPI.Controllers;
 public class TicketController : ControllerBase
 {
     private readonly ApplicationDbContext _context;
+    private readonly NotificationService _notifications;
 
-    public TicketController(ApplicationDbContext context)
+    public TicketController(ApplicationDbContext context, NotificationService notifications)
     {
         _context = context;
+        _notifications = notifications;
     }
 
     // ADMIN TEST
@@ -217,7 +219,7 @@ public class TicketController : ControllerBase
     // CREATE INCIDENT
     [Authorize]
     [HttpPost]
-    public IActionResult CreateTicket(CreateTicketDto request)
+    public async Task<IActionResult> CreateTicket(CreateTicketDto request)
     {
         var userIdClaim = User.FindFirst(ClaimTypes.NameIdentifier);
         if (userIdClaim == null) return Unauthorized();
@@ -239,18 +241,19 @@ public class TicketController : ControllerBase
         };
 
         _context.Tickets.Add(incident);
-        _context.SaveChanges();
 
         var history = new TicketHistory
         {
             Action = "Incident reported.",
             CreatedAt = DateTime.UtcNow,
-            TicketId = incident.Id,
+            Ticket = incident,
             UserId = userId
         };
 
         _context.TicketHistories.Add(history);
-        _context.SaveChanges();
+        await _notifications.TicketCreatedAsync(incident, userId);
+        await _context.SaveChangesAsync();
+        await _notifications.PublishAsync();
 
         return Ok(incident);
     }
@@ -258,7 +261,7 @@ public class TicketController : ControllerBase
     // UPDATE INCIDENT
     [Authorize(Roles = "Admin,Technician")]
     [HttpPut("{id}")]
-    public IActionResult UpdateTicket(int id, Ticket updatedTicket)
+    public async Task<IActionResult> UpdateTicket(int id, Ticket updatedTicket)
     {
         var ticket = _context.Tickets.Find(id);
         if (ticket == null) return NotFound("Incident not found.");
@@ -266,6 +269,7 @@ public class TicketController : ControllerBase
         var userId = int.Parse(User.FindFirst(ClaimTypes.NameIdentifier)!.Value);
         if (!CanAccessTicket(ticket, userId)) return Forbid();
 
+        var previousStatus = ticket.Status;
         ticket.ChangeStatus(updatedTicket.Status, DateTime.UtcNow);
         ticket.Title = updatedTicket.Title;
         ticket.Description = updatedTicket.Description;
@@ -280,14 +284,16 @@ public class TicketController : ControllerBase
             UserId = userId
         });
 
-        if (!TrySaveTicketChanges()) return Conflict("The incident changed. Refresh and try again.");
+        await _notifications.StatusChangedAsync(ticket, previousStatus, userId);
+        if (!await TrySaveTicketChangesAsync()) return Conflict("The incident changed. Refresh and try again.");
+        await _notifications.PublishAsync();
         return Ok(ticket);
     }
 
     // UPDATE INCIDENT STATUS
     [Authorize(Roles = "Admin,Technician")]
     [HttpPut("{id}/status")]
-    public IActionResult UpdateStatus(int id, [FromBody] UpdateStatusDto request)
+    public async Task<IActionResult> UpdateStatus(int id, [FromBody] UpdateStatusDto request)
     {
         var ticket = _context.Tickets.Find(id);
         if (ticket == null) return NotFound("Incident not found.");
@@ -314,7 +320,9 @@ public class TicketController : ControllerBase
             UserId = userId
         });
 
-        if (!TrySaveTicketChanges()) return Conflict("The incident changed. Refresh and try again.");
+        await _notifications.StatusChangedAsync(ticket, oldStatus, userId);
+        if (!await TrySaveTicketChangesAsync()) return Conflict("The incident changed. Refresh and try again.");
+        await _notifications.PublishAsync();
 
         return Ok(new { Message = "Incident status updated successfully.", Status = ticket.Status });
     }
@@ -322,7 +330,7 @@ public class TicketController : ControllerBase
     // ADMIN ASSIGN TECHNICIAN
     [Authorize(Roles = "Admin")]
     [HttpPut("{id}/assign")]
-    public IActionResult AssignTicket(int id, AssignTicketDto request)
+    public async Task<IActionResult> AssignTicket(int id, AssignTicketDto request)
     {
         var ticket = _context.Tickets.Find(id);
         if (ticket == null) return NotFound("Incident not found.");
@@ -335,6 +343,7 @@ public class TicketController : ControllerBase
 
         var adminUserId = int.Parse(User.FindFirst(ClaimTypes.NameIdentifier)!.Value);
 
+        var previousAssignee = ticket.AssignedToId;
         ticket.AssignedToId = technician.Id;
         if (ticket.Status == "Bekliyor" || ticket.Status == "New" || string.IsNullOrEmpty(ticket.Status))
         {
@@ -349,7 +358,9 @@ public class TicketController : ControllerBase
             UserId = adminUserId
         });
 
-        if (!TrySaveTicketChanges()) return Conflict("The incident changed. Refresh and try again.");
+        await _notifications.AssignmentChangedAsync(ticket, previousAssignee, adminUserId);
+        if (!await TrySaveTicketChangesAsync()) return Conflict("The incident changed. Refresh and try again.");
+        await _notifications.PublishAsync();
 
         return Ok(new
         {
@@ -361,7 +372,7 @@ public class TicketController : ControllerBase
     // TECHNICIAN COMPLETE / RESOLVE INCIDENT
     [Authorize(Roles = "Technician,Admin")]
     [HttpPut("{id}/complete")]
-    public IActionResult CompleteTicket(int id)
+    public async Task<IActionResult> CompleteTicket(int id)
     {
         var userId = int.Parse(User.FindFirst(ClaimTypes.NameIdentifier)!.Value);
         var role = User.FindFirst(ClaimTypes.Role)?.Value;
@@ -374,6 +385,7 @@ public class TicketController : ControllerBase
             return BadRequest("This incident is not assigned to you.");
         }
 
+        var previousStatus = ticket.Status;
         ticket.ChangeStatus("Resolved", DateTime.UtcNow);
 
         _context.TicketHistories.Add(new TicketHistory
@@ -384,7 +396,9 @@ public class TicketController : ControllerBase
             UserId = userId
         });
 
-        if (!TrySaveTicketChanges()) return Conflict("The incident changed. Refresh and try again.");
+        await _notifications.StatusChangedAsync(ticket, previousStatus, userId);
+        if (!await TrySaveTicketChangesAsync()) return Conflict("The incident changed. Refresh and try again.");
+        await _notifications.PublishAsync();
 
         return Ok(new
         {
@@ -429,13 +443,13 @@ public class TicketController : ControllerBase
     // DELETE INCIDENT
     [Authorize(Roles = "Admin")]
     [HttpDelete("{id}")]
-    public IActionResult DeleteTicket(int id)
+    public async Task<IActionResult> DeleteTicket(int id)
     {
         var ticket = _context.Tickets.Find(id);
         if (ticket == null) return NotFound("Incident not found.");
 
         _context.Tickets.Remove(ticket);
-        if (!TrySaveTicketChanges()) return Conflict("The incident changed. Refresh and try again.");
+        if (!await TrySaveTicketChangesAsync()) return Conflict("The incident changed. Refresh and try again.");
 
         return Ok(new { Message = "Incident deleted successfully." });
     }
@@ -493,11 +507,11 @@ public class TicketController : ControllerBase
             (User.IsInRole("Technician") && ticket.AssignedToId == userId);
     }
 
-    private bool TrySaveTicketChanges()
+    private async Task<bool> TrySaveTicketChangesAsync()
     {
         try
         {
-            _context.SaveChanges();
+            await _context.SaveChangesAsync();
             return true;
         }
         catch (DbUpdateConcurrencyException)

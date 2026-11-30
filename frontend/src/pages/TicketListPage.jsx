@@ -1,6 +1,6 @@
 import { SlaBadge } from "../components/SlaStatus";
 import { useEffect, useState } from "react";
-import { Link } from "react-router-dom";
+import { Link, useSearchParams } from "react-router-dom";
 import api from "../services/api";
 import Navbar from "../components/Navbar";
 import IncidentDetailModal from "../components/IncidentDetailModal";
@@ -10,6 +10,19 @@ function TicketListPage() {
   const [user, setUser] = useState(null);
   const [loading, setLoading] = useState(true);
   const [selectedIncidentId, setSelectedIncidentId] = useState(null);
+  const [searchParams, setSearchParams] = useSearchParams();
+  const linkedIncident = searchParams.get("incident") || "";
+  const incidentId = /^[1-9]\d{0,9}$/.test(linkedIncident) && Number(linkedIncident) <= 2147483647
+    ? Number(linkedIncident) : selectedIncidentId;
+
+  function closeIncident() {
+    setSelectedIncidentId(null);
+    if (searchParams.has("incident")) {
+      const next = new URLSearchParams(searchParams);
+      next.delete("incident");
+      setSearchParams(next, { replace: true });
+    }
+  }
 
   // Filters
   const [searchQuery, setSearchQuery] = useState("");
@@ -315,11 +328,12 @@ function TicketListPage() {
       </div>
 
       {/* Incident Detail Modal */}
-      {selectedIncidentId && (
+      {incidentId && (
         <IncidentDetailModal
-          incidentId={selectedIncidentId}
+          key={incidentId}
+          incidentId={incidentId}
           user={user}
-          onClose={() => setSelectedIncidentId(null)}
+          onClose={closeIncident}
           onRefresh={fetchUserAndIncidents}
         />
       )}

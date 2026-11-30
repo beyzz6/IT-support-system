@@ -6,14 +6,26 @@ using System.Text;
 using Microsoft.OpenApi.Models;
 using System.Text.Json.Serialization;
 using System.Security.Claims;
+using ITSupportAPI.Hubs;
+using ITSupportAPI.Services;
+using Microsoft.AspNetCore.SignalR;
 var builder = WebApplication.CreateBuilder(args);
+const string frontendOrigin = "http://localhost:5173";
+
+builder.Logging.AddFilter("Microsoft.AspNetCore.Hosting.Diagnostics", LogLevel.Warning);
+builder.Logging.AddFilter("Microsoft.AspNetCore.Http.Connections", LogLevel.Warning);
+builder.Services.AddSignalR();
+builder.Services.AddSingleton<IUserIdProvider, NotificationUserIdProvider>();
+builder.Services.AddSingleton<NotificationDelivery>();
+builder.Services.AddScoped<NotificationService>();
+builder.Services.AddHostedService<SlaNotificationWorker>();
 
 builder.Services.AddCors(options =>
 {
     options.AddPolicy("AllowReactApp", policy =>
     {
         policy
-            .WithOrigins("http://localhost:5173")
+            .WithOrigins(frontendOrigin)
             .AllowAnyHeader()
             .AllowAnyMethod();
     });
@@ -59,6 +71,16 @@ builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
 
         options.Events = new JwtBearerEvents
         {
+            OnMessageReceived = context =>
+            {
+                if (context.HttpContext.WebSockets.IsWebSocketRequest &&
+                    context.HttpContext.Request.Path == NotificationHub.Path &&
+                    context.Request.Query.TryGetValue("access_token", out var token))
+                {
+                    context.Token = token.ToString();
+                }
+                return Task.CompletedTask;
+            },
             OnTokenValidated = async context =>
             {
                 var userIdClaim = context.Principal?.FindFirst(ClaimTypes.NameIdentifier)?.Value;
@@ -128,6 +150,7 @@ app.UseHttpsRedirection();
 
 // CORS
 app.UseCors("AllowReactApp");
+app.UseWebSockets(new WebSocketOptions { AllowedOrigins = { frontendOrigin } });
 
 app.UseExceptionHandler(errorApp => errorApp.Run(context =>
     Results.Problem(statusCode: StatusCodes.Status500InternalServerError).ExecuteAsync(context)));
@@ -138,5 +161,6 @@ app.UseAuthentication();
 app.UseAuthorization();
 
 app.MapControllers();
+app.MapHub<NotificationHub>(NotificationHub.Path, options => options.CloseOnAuthenticationExpiration = true);
 
 app.Run();

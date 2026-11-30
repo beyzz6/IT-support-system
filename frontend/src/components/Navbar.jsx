@@ -2,6 +2,8 @@
 import { Link, useNavigate, useLocation } from "react-router-dom";
 import { useEffect, useState } from "react";
 import api from "../services/api";
+import NotificationBell from "./NotificationBell";
+import { getSessionToken, setSessionToken } from "../services/session";
 
 function Navbar() {
   const navigate = useNavigate();
@@ -9,21 +11,24 @@ function Navbar() {
   const [user, setUser] = useState(null);
 
   useEffect(() => {
+    const token = getSessionToken();
+    const controller = new AbortController();
     api
-      .get("/Incident/me")
+      .get("/Incident/me", { signal: controller.signal })
       .then((response) => {
-        setUser(response.data);
+        if (!controller.signal.aborted && getSessionToken() === token) setUser(response.data);
       })
       .catch((error) => {
-        if (error.response?.status === 401) {
-          localStorage.removeItem("token");
+        if (!controller.signal.aborted && error.response?.status === 401 && getSessionToken() === token) {
+          setSessionToken(null);
           navigate("/login", { replace: true });
         }
       });
+    return () => controller.abort();
   }, [navigate]);
 
   const logout = () => {
-    localStorage.removeItem("token");
+    setSessionToken(null);
     navigate("/login");
   };
 
@@ -152,6 +157,7 @@ function Navbar() {
           </ul>
 
           {/* USER PROFILE */}
+          <NotificationBell />
           <div className="d-flex align-items-center gap-3">
 
             {user && (

@@ -4,6 +4,8 @@ using Microsoft.AspNetCore.Authorization;
 using Microsoft.EntityFrameworkCore;
 using System.Security.Claims;
 using ITSupportAPI.Data;
+using ITSupportAPI.Hubs;
+using ITSupportAPI.Services;
 
 namespace ITSupportAPI.Controllers;
 
@@ -13,10 +15,12 @@ namespace ITSupportAPI.Controllers;
 public class UserController : ControllerBase
 {
     private readonly ApplicationDbContext _context;
+    private readonly NotificationDelivery _delivery;
 
-    public UserController(ApplicationDbContext context)
+    public UserController(ApplicationDbContext context, NotificationDelivery delivery)
     {
         _context = context;
+        _delivery = delivery;
     }
 
     // GET ALL USERS
@@ -77,9 +81,12 @@ public class UserController : ControllerBase
                 "Reassign this user's tickets first.");
         }
 
+        var previousRole = user.Role;
         user.Role = request.Role;
 
         await _context.SaveChangesAsync();
+        if (previousRole != user.Role)
+            await _delivery.PublishAsync([NotificationUserIdProvider.Address(user.Id, previousRole)]);
 
         return Ok(new
         {

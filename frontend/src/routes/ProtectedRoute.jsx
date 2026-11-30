@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { Navigate } from "react-router-dom";
 import api from "../services/api";
+import { getSessionToken, setSessionToken } from "../services/session";
 
 function RoleGuard({ requiredRole, token, children }) {
   const [access, setAccess] = useState("checking");
@@ -13,7 +14,7 @@ function RoleGuard({ requiredRole, token, children }) {
         if (controller.signal.aborted) return;
 
         if (error.response?.status === 401) {
-          if (localStorage.getItem("token") === token) localStorage.removeItem("token");
+          if (getSessionToken() === token) setSessionToken(null);
           setAccess("sign-in");
         } else {
           setAccess(error.response?.status === 403 ? "denied" : "unavailable");
@@ -34,7 +35,7 @@ function RoleGuard({ requiredRole, token, children }) {
 }
 
 function ProtectedRoute({ children, requiredRole }) {
-  const token = localStorage.getItem("token");
+  const token = getSessionToken();
 
   if (!token) {
     return <Navigate to="/login" />;
