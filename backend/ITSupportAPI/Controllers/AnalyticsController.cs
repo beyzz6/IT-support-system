@@ -1,5 +1,6 @@
 using ITSupportAPI.Data;
 using ITSupportAPI.Models;
+using ITSupportAPI.Services;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
@@ -73,7 +74,7 @@ public class AnalyticsController(ApplicationDbContext context) : ControllerBase
             technician.Metrics.ResolutionRate,
             technician.Metrics.AverageResolutionHours,
             technician.Metrics.OpenCriticalIncidents,
-            WorkloadShare = Percentage(technician.Metrics.OpenIncidents, team.OpenIncidents)
+            WorkloadShare = IncidentMetrics.Percentage(technician.Metrics.OpenIncidents, team.OpenIncidents)
         }).ToList();
 
         return Ok(new
@@ -92,53 +93,9 @@ public class AnalyticsController(ApplicationDbContext context) : ControllerBase
                 team.ResolutionRate,
                 team.AverageResolutionHours,
                 team.OpenCriticalIncidents,
-                WorkloadShare = Percentage(team.OpenIncidents, team.OpenIncidents)
+                WorkloadShare = IncidentMetrics.Percentage(team.OpenIncidents, team.OpenIncidents)
             },
             Technicians = technicians
         });
-    }
-
-    private static double Percentage(int count, int total) =>
-        total == 0 ? 0 : Math.Round(100.0 * count / total, 1);
-
-    private sealed class IncidentMetrics
-    {
-        private int _timedIncidents;
-        private double _totalResolutionHours;
-
-        public int TotalAssigned { get; private set; }
-        public int ResolvedIncidents { get; private set; }
-        public int OpenIncidents => TotalAssigned - ResolvedIncidents;
-        public int OpenCriticalIncidents { get; private set; }
-        public double ResolutionRate => Percentage(ResolvedIncidents, TotalAssigned);
-        public double? AverageResolutionHours => _timedIncidents == 0 ? null : Math.Round(_totalResolutionHours / _timedIncidents, 2);
-
-        public void Add(string status, string priority, DateTime createdAt, DateTime? resolvedAt)
-        {
-            TotalAssigned++;
-
-            if (Ticket.IsResolvedStatus(status))
-            {
-                ResolvedIncidents++;
-                if (resolvedAt is { } end && end >= createdAt)
-                {
-                    _timedIncidents++;
-                    _totalResolutionHours += (end - createdAt).TotalHours;
-                }
-            }
-            else if (Ticket.NormalizePriority(priority) == "P1 - Critical")
-            {
-                OpenCriticalIncidents++;
-            }
-        }
-
-        public void Merge(IncidentMetrics metrics)
-        {
-            TotalAssigned += metrics.TotalAssigned;
-            ResolvedIncidents += metrics.ResolvedIncidents;
-            OpenCriticalIncidents += metrics.OpenCriticalIncidents;
-            _timedIncidents += metrics._timedIncidents;
-            _totalResolutionHours += metrics._totalResolutionHours;
-        }
     }
 }

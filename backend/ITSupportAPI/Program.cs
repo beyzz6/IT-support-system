@@ -23,9 +23,17 @@ builder.Services.AddHostedService<SlaNotificationWorker>();
 builder.Services.AddSingleton<AttachmentStorage>();
 builder.Services.AddScoped<AttachmentService>();
 builder.Services.AddHostedService<AttachmentCleanupWorker>();
+builder.Services.AddScoped<ReportService>();
+builder.Services.AddSingleton<ExcelReportService>();
+builder.Services.AddSingleton<PdfReportService>();
 builder.Services.AddRateLimiter(options =>
 {
     options.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
+    options.AddConcurrencyLimiter("reports", limiter =>
+    {
+        limiter.PermitLimit = 2;
+        limiter.QueueLimit = 0;
+    });
     options.AddConcurrencyLimiter("attachment-upload", limiter =>
     {
         limiter.PermitLimit = 4;

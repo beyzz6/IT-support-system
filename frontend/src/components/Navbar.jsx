@@ -154,6 +154,14 @@ function Navbar() {
                 </Link>
               </li>
             )}
+            {user?.role === "Admin" && (
+              <li className="nav-item">
+                <Link className={`nav-link px-3 rounded-3 fw-semibold ${isActive("/reports")
+                  ? "active bg-white bg-opacity-10 text-white" : "text-white-50"}`} to="/reports">
+                  <i className="bi bi-bar-chart-line me-2" aria-hidden="true" />Reports
+                </Link>
+              </li>
+            )}
           </ul>
 
           {/* USER PROFILE */}
