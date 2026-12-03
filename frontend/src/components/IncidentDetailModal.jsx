@@ -296,6 +296,10 @@ function IncidentDetailModal({ incidentId, user, onClose, onRefresh }) {
                             <span className="text-muted">Category:</span>
                             <span className="category-pill fw-semibold">{incident.category}</span>
                           </div>
+                          <div className="d-flex justify-content-between gap-2">
+                            <span className="text-muted">Department</span>
+                            <span className="fw-semibold text-break">{incident.departmentName ?? "Unassigned"}</span>
+                          </div>
 
                           <div className="d-flex justify-content-between border-bottom pb-2">
                             <span className="text-muted">Reported By:</span>

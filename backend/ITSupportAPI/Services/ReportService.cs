@@ -7,7 +7,7 @@ using Microsoft.EntityFrameworkCore;
 namespace ITSupportAPI.Services;
 
 public sealed record ReportFilters(string? Type, DateOnly? From, DateOnly? To, int? TechnicianId,
-    string? Priority, string? Status, string? Category);
+    string? Priority, string? Status, string? Category, int? DepartmentId = null);
 public sealed record ReportColumn(string Label, string? Unit = null, int Width = 1);
 public sealed record ReportTable(string Title, ReportColumn[] Columns, object?[][] Rows,
     int? ChartColumn = null, object?[]? Total = null);
@@ -42,7 +42,10 @@ public sealed class ReportService(ApplicationDbContext db)
             .Distinct().OrderBy(c => c).Take(MaxRecords + 1).ToListAsync(cancellationToken);
         CheckSize(technicians.Count);
         CheckSize(categories.Count);
-        return new { Technicians = technicians, Categories = categories.Where(c => c.Length <= 100 && !c.Any(char.IsControl)),
+        var departments = await db.Departments.AsNoTracking().OrderBy(d => d.Name)
+            .Take(MaxRecords + 1).Select(d => new { d.Id, d.Name }).ToListAsync(cancellationToken);
+        CheckSize(departments.Count);
+        return new { Technicians = technicians, Departments = departments, Categories = categories.Where(c => c.Length <= 100 && !c.Any(char.IsControl)),
             Priorities, Statuses };
     }
 
@@ -63,7 +66,15 @@ public sealed class ReportService(ApplicationDbContext db)
         if (filter.TechnicianId.HasValue && technicians.Count == 0) throw new ReportInputException("Invalid technician.");
         CheckSize(technicians.Count);
 
-        var query = db.Tickets.AsNoTracking();
+        var departmentName = filter.DepartmentId switch
+        {
+            null => "Any",
+            0 => "Unassigned",
+            _ => await db.Departments.Where(d => d.Id == filter.DepartmentId)
+                .Select(d => d.Name).SingleOrDefaultAsync(cancellationToken)
+                ?? throw new ReportInputException("Invalid department.")
+        };
+        var query = db.Tickets.AsNoTracking().ForDepartment(filter.DepartmentId);
         if (filter.From is { } from)
             query = query.Where(t => t.CreatedAt >= from.ToDateTime(TimeOnly.MinValue, DateTimeKind.Utc));
         if (filter.To is { } to && to < DateOnly.MaxValue)
@@ -83,6 +94,7 @@ public sealed class ReportService(ApplicationDbContext db)
                 t.Id, Title = t.Title.Length > 200 ? t.Title.Substring(0, 200) + "…" : t.Title,
                 t.Status, t.Priority, t.Category, t.AssignedToId,
                 Assignee = t.AssignedTo != null ? t.AssignedTo.FullName : null,
+                Department = t.Department != null ? t.Department.Name : null,
                 t.CreatedAt, t.ResolvedAt, t.SlaTargetHours
             }).Take(MaxRecords + 1).ToListAsync(cancellationToken);
         CheckSize(candidates.Count);
@@ -91,7 +103,7 @@ public sealed class ReportService(ApplicationDbContext db)
         var rows = candidates.Select(t => new Incident(t.Id, Label(t.Title), Ticket.NormalizeStatus(t.Status),
             Ticket.NormalizePriority(t.Priority), string.IsNullOrWhiteSpace(t.Category) ? "General IT" : Label(t.Category),
             t.AssignedToId, Label(t.Assignee ?? "Unassigned"), DateTime.SpecifyKind(t.CreatedAt, DateTimeKind.Utc),
-            t.ResolvedAt, t.SlaTargetHours))
+            t.ResolvedAt, t.SlaTargetHours, Label(t.Department ?? "Unassigned")))
             .Where(r => (priority is null || priority == r.Priority) && (status is null || status == r.Status)).ToArray();
         var all = Metrics(rows);
         var outcomes = rows.ToLookup(t => SlaService.Evaluate(t.Created, t.Resolved, t.Status, t.Target, now).Status);
@@ -133,16 +145,16 @@ public sealed class ReportService(ApplicationDbContext db)
         ReportTable[] tables = filter.Type switch
         {
             "incidents" => [new("Detailed Records", [new("ID"), new("Title", Width: 5), new("Priority", Width: 2), new("Status", Width: 2),
-                    new("Category", Width: 3), new("Assignee", Width: 3), new("Created (UTC)", "date", 3), new("Resolved (UTC)", "date", 3)],
-                rows.Select(r => new object?[] { r.Id, r.Title, Label(r.Priority), Label(r.Status), r.Category, r.Assignee, r.Created, AsUtc(r.Resolved) }).ToArray())],
+                    new("Category", Width: 3), new("Department", Width: 3), new("Assignee", Width: 3), new("Created (UTC)", "date", 3), new("Resolved (UTC)", "date", 3)],
+                rows.Select(r => new object?[] { r.Id, r.Title, Label(r.Priority), Label(r.Status), r.Category, r.Department, r.Assignee, r.Created, AsUtc(r.Resolved) }).ToArray())],
             "technician-performance" => [performance],
             "sla-compliance" => [
                 new("SLA Statistics", [new("Outcome", Width: 3), new("Incidents")],
                     new[] { SlaService.Within, SlaService.AtRisk, SlaService.Breached, SlaService.Met, SlaService.Missed, SlaService.Unknown }
                         .Select(name => new object?[] { name, outcomes[name].Count() }).ToArray(), 1, ["Total", rows.Length]),
                 new("Detailed Records", [new("ID"), new("Title", Width: 5), new("Priority", Width: 2), new("SLA outcome", Width: 2), new("Target", "h"),
-                    new("Created (UTC)", "date", 3)],
-                    outcomes.SelectMany(group => group.Select(r => new object?[] { r.Id, r.Title, Label(r.Priority), group.Key, r.Target, r.Created })).ToArray())],
+                    new("Department", Width: 3), new("Created (UTC)", "date", 3)],
+                    outcomes.SelectMany(group => group.Select(r => new object?[] { r.Id, r.Title, Label(r.Priority), group.Key, r.Target, r.Department, r.Created })).ToArray())],
             "workload" => [work],
             "priority-distribution" => [Distribution("Priority Distribution", rows.Select(r => r.Priority))],
             "category-distribution" => [Distribution("Category Distribution", rows.Select(r => r.Category))],
@@ -151,7 +163,7 @@ public sealed class ReportService(ApplicationDbContext db)
         };
 
         var filterLabel = $"CreatedAt (UTC, inclusive dates) | From: {filter.From?.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture) ?? "Any"} | To: {filter.To?.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture) ?? "Any"} | Technician: {(filter.TechnicianId.HasValue ? Label(technicians[0].FullName) : "Any")} | Priority: {priority ?? "Any"} | Status: {status ?? "Any"} | Category: {Label(string.IsNullOrEmpty(category) ? "Any" : category)}";
-        return new ReportDocument(filter.Type, title, now, filterLabel, rows.Length,
+        return new ReportDocument(filter.Type, title, now, filterLabel + $" | Department: {Label(departmentName)}", rows.Length,
             [new("Summary", [new("Metric", Width: 3), new("Value")], overview.ToArray()), ..tables]);
     }
 
@@ -201,5 +213,5 @@ public sealed class ReportService(ApplicationDbContext db)
     }
 
     private sealed record Incident(int Id, string Title, string Status, string Priority, string Category, int? AssignedToId,
-        string Assignee, DateTime Created, DateTime? Resolved, int? Target);
+        string Assignee, DateTime Created, DateTime? Resolved, int? Target, string Department);
 }

@@ -13,6 +13,7 @@ public class ApplicationDbContext : DbContext
 
     public DbSet<Ticket> Tickets { get; set; }
 
+    public DbSet<Department> Departments { get; set; }
     public DbSet<User> Users { get; set; }
     public DbSet<Comment> Comments { get; set; }
     public DbSet<TicketHistory> TicketHistories { get; set; }
@@ -25,6 +26,15 @@ public class ApplicationDbContext : DbContext
         modelBuilder.Entity<Ticket>().Property(t => t.Status).IsConcurrencyToken();
         modelBuilder.Entity<Ticket>().Property(t => t.ResolvedAt).IsConcurrencyToken();
         modelBuilder.Entity<Ticket>().Property(t => t.AssignedToId).IsConcurrencyToken();
+
+        var departments = modelBuilder.Entity<Department>();
+        departments.Property(d => d.Name).HasMaxLength(100).UseCollation("Latin1_General_100_CI_AS");
+        departments.Property(d => d.Description).HasMaxLength(500);
+        departments.HasIndex(d => d.Name).IsUnique();
+        modelBuilder.Entity<User>().HasOne(u => u.Department).WithMany()
+            .HasForeignKey(u => u.DepartmentId).OnDelete(DeleteBehavior.Restrict);
+        modelBuilder.Entity<Ticket>().HasOne(t => t.Department).WithMany()
+            .HasForeignKey(t => t.DepartmentId).OnDelete(DeleteBehavior.Restrict);
 
         var notifications = modelBuilder.Entity<Notification>();
         notifications.Property(n => n.Type).HasMaxLength(32);

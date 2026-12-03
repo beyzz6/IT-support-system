@@ -3,6 +3,8 @@ import { Link } from "react-router-dom";
 import api from "../services/api";
 import Navbar from "../components/Navbar";
 import DashboardCard from "../components/DashboardCard";
+import DepartmentFilter from "../components/DepartmentFilter";
+import useDepartments from "../services/useDepartments";
 import IncidentDetailModal from "../components/IncidentDetailModal";
 
 function DashboardPage() {
@@ -12,29 +14,35 @@ function DashboardPage() {
   const [loading, setLoading] = useState(true);
   const [selectedIncidentId, setSelectedIncidentId] = useState(null);
   const [searchQuery, setSearchQuery] = useState("");
+  const [departmentId, setDepartmentId] = useState("");
+  const [revision, setRevision] = useState(0);
+  const [error, setError] = useState("");
+  const departments = useDepartments(user?.role === "Admin");
 
-  const loadData = async () => {
+  function refresh() {
     setLoading(true);
-    try {
-      const meRes = await api.get("/Incident/me");
-      setUser(meRes.data);
-
-      const dashRes = await api.get("/Incident/dashboard");
-      setDashboard(dashRes.data);
-
-      const incRes = await api.get("/Incident");
-      setIncidents(incRes.data);
-    } catch (error) {
-      console.error("Dashboard error:", error);
-    } finally {
-      setLoading(false);
-    }
-  };
+    setError("");
+    setRevision((value) => value + 1);
+  }
 
   useEffect(() => {
-    const request = setTimeout(loadData, 0);
-    return () => clearTimeout(request);
-  }, []);
+    const controller = new AbortController();
+    const options = { signal: controller.signal, params: { departmentId: departmentId || undefined } };
+    Promise.all([api.get("/Incident/me", options), api.get("/Incident/dashboard", options), api.get("/Incident", options)])
+      .then(([me, snapshot, incidents]) => {
+        if (controller.signal.aborted) return;
+        setUser(me.data);
+        setDashboard(snapshot.data);
+        setIncidents(incidents.data);
+      })
+      .catch(() => {
+        if (!controller.signal.aborted) setError("Unable to load Dashboard data. Try refreshing.");
+      })
+      .finally(() => {
+        if (!controller.signal.aborted) setLoading(false);
+      });
+    return () => controller.abort();
+  }, [departmentId, revision]);
 
   const filteredIncidents = incidents.filter((inc) => {
     if (!searchQuery) return true;
@@ -85,7 +93,7 @@ function DashboardPage() {
           </div>
 
           <div className="d-flex align-items-center gap-2 mt-3 mt-md-0">
-            <button className="btn btn-outline-secondary btn-sm rounded-pill px-3 fw-semibold" onClick={loadData}>
+            <button className="btn btn-outline-secondary btn-sm rounded-pill px-3 fw-semibold" onClick={refresh}>
               <i className="bi bi-arrow-clockwise me-1"></i> Refresh
             </button>
             <Link to="/create-incident" className="btn btn-primary btn-sm rounded-pill px-3 fw-semibold shadow-sm">
@@ -94,7 +102,15 @@ function DashboardPage() {
           </div>
         </div>
 
-        {loading ? (
+        {user?.role === "Admin" && <div className="mb-3 d-inline-block">
+          <DepartmentFilter id="dashboard-department" value={departmentId} departments={departments}
+            onChange={(value) => {
+              setLoading(true);
+              setError("");
+              setDepartmentId(value);
+            }} />
+        </div>}
+        {error ? <p className="alert alert-danger" role="alert">{error}</p> : loading ? (
           <div className="text-center py-5">
             <div className="spinner-border text-primary" role="status"></div>
             <p className="mt-2 text-muted fw-medium">Loading Operations Analytics...</p>
@@ -289,7 +305,7 @@ function DashboardPage() {
           incidentId={selectedIncidentId}
           user={user}
           onClose={() => setSelectedIncidentId(null)}
-          onRefresh={loadData}
+          onRefresh={refresh}
         />
       )}
     </>

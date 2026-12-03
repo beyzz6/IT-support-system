@@ -1,5 +1,6 @@
 import SlaManagementPage from "../pages/SlaManagementPage";
 import ReportsPage from "../pages/ReportsPage";
+import DepartmentManagementPage from "../pages/DepartmentManagementPage";
 import NotificationsPage from "../pages/NotificationsPage";
 import { BrowserRouter, Routes, Route, Navigate } from "react-router-dom";
 
@@ -85,6 +86,7 @@ function AppRoutes() {
 
         <Route path="/sla" element={<ProtectedRoute requiredRole="Admin"><SlaManagementPage /></ProtectedRoute>} />
         <Route path="/reports" element={<ProtectedRoute requiredRole="Admin"><ReportsPage /></ProtectedRoute>} />
+        <Route path="/departments" element={<ProtectedRoute requiredRole="Admin"><DepartmentManagementPage /></ProtectedRoute>} />
         <Route path="/notifications" element={<ProtectedRoute><NotificationsPage /></ProtectedRoute>} />
 
         <Route path="*" element={<Navigate to="/login" replace />} />

@@ -1,15 +1,18 @@
 import { useEffect, useState } from "react";
 import Navbar from "../components/Navbar";
+import DepartmentFilter from "../components/DepartmentFilter";
+import useDepartments from "../services/useDepartments";
 import DashboardCard from "../components/DashboardCard";
 import { SlaBadge, SlaCountdown, SlaDeadline, SlaDuration } from "../components/SlaStatus";
 import api from "../services/api";
 import { liveSlaReport, slaStatuses } from "../services/sla";
 
-const initialFilters = { search: "", from: "", to: "", priority: "", technicianId: "", status: "" };
+const initialFilters = { search: "", from: "", to: "", priority: "", technicianId: "", status: "", departmentId: "" };
 const priorities = ["P1 - Critical", "P2 - High", "P3 - Medium", "P4 - Low"];
 const rate = (value) => value == null ? "N/A" : `${value}%`;
 
 function SlaManagementPage() {
+  const departments = useDepartments();
   const [draft, setDraft] = useState(initialFilters);
   const [request, setRequest] = useState({ filters: initialFilters });
   const [data, setData] = useState(null);
@@ -104,6 +107,8 @@ function SlaManagementPage() {
             options={(data?.technicians ?? []).map((user) => ({ value: user.id, label: user.fullName }))} />
           <SlaFilter name="status" label="SLA status" value={draft.status} onChange={update}
             options={slaStatuses.map((value) => ({ value, label: value }))} />
+          <div className="col-sm-auto"><DepartmentFilter id="sla-department" value={draft.departmentId} departments={departments}
+            onChange={(value) => setDraft({ ...draft, departmentId: value })} /></div>
           <div className="col-sm-auto"><button className="btn btn-primary" type="submit">Apply filters</button></div>
         </form>
         {filterError && <p className="alert alert-warning" role="alert">{filterError}</p>}

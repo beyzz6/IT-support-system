@@ -1,13 +1,16 @@
 import { useEffect, useState } from "react";
 import DashboardCard from "../components/DashboardCard";
 import Navbar from "../components/Navbar";
+import DepartmentFilter from "../components/DepartmentFilter";
+import useDepartments from "../services/useDepartments";
 import api from "../services/api";
 
-const initialDates = { from: "", to: "" };
+const initialDates = { from: "", to: "", departmentId: "" };
 const number = new Intl.NumberFormat("en", { maximumFractionDigits: 2 });
 const hours = (value) => value == null ? "N/A" : `${number.format(value)} h`;
 
 function TechnicianPerformancePage() {
+  const departments = useDepartments();
   const [dates, setDates] = useState(initialDates);
   const [filters, setFilters] = useState(initialDates);
   const [revision, setRevision] = useState(0);
@@ -20,7 +23,7 @@ function TechnicianPerformancePage() {
   useEffect(() => {
     const controller = new AbortController();
     api.get("/Analytics/technicians", {
-      params: { from: filters.from || undefined, to: filters.to || undefined },
+      params: { from: filters.from || undefined, to: filters.to || undefined, departmentId: filters.departmentId || undefined },
       signal: controller.signal,
     }).then(({ data }) => {
       if (!controller.signal.aborted) setResult(data);
@@ -91,7 +94,11 @@ function TechnicianPerformancePage() {
               onChange={(event) => setDates({ ...dates, to: event.target.value })} />
           </div>
           <div className="col-sm-auto">
-            <button type="submit" className="btn btn-primary">Apply dates</button>
+            <DepartmentFilter id="analytics-department" value={dates.departmentId} departments={departments}
+              onChange={(value) => setDates({ ...dates, departmentId: value })} />
+          </div>
+          <div className="col-sm-auto">
+            <button type="submit" className="btn btn-primary">Apply filters</button>
           </div>
           <div className="col-sm">
             <label htmlFor="analytics-search" className="form-label">Search technicians</label>

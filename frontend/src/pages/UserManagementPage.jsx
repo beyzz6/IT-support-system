@@ -1,10 +1,12 @@
 ﻿import { useEffect, useState } from "react";
 import Navbar from "../components/Navbar";
+import useDepartments from "../services/useDepartments";
 import api from "../services/api";
 
 const roles = ["Admin", "Technician", "Employee"];
 
 function UserManagementPage() {
+  const departments = useDepartments();
   const [users, setUsers] = useState([]);
   const [loading, setLoading] = useState(true);
   const [savingUserId, setSavingUserId] = useState(null);
@@ -57,6 +59,25 @@ function UserManagementPage() {
     }
   }
 
+  async function assignDepartment(id, value) {
+    const departmentId = value ? Number(value) : null;
+    setSavingUserId(id);
+    setError("");
+    setNotice("");
+    try {
+      await api.put(`/Department/users/${id}`, { departmentId });
+      const departmentName = departments.find((department) => department.id === departmentId)?.name;
+      setUsers((current) => current.map((user) => user.id === id ? { ...user, departmentId, departmentName } : user));
+      setNotice("User department updated successfully.");
+    } catch (requestError) {
+      setError(requestError.response?.status === 409
+        ? "Inactive departments cannot accept new assignments."
+        : "Unable to update the user department.");
+    } finally {
+      setSavingUserId(null);
+    }
+  }
+
   return (
     <>
       <Navbar />
@@ -75,6 +96,7 @@ function UserManagementPage() {
                     <th scope="col">Name</th>
                     <th scope="col">Email</th>
                     <th scope="col">Role</th>
+                    <th scope="col">Department</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -91,6 +113,19 @@ function UserManagementPage() {
                           onChange={(event) => updateRole(user.id, event.target.value)}
                         >
                           {roles.map((role) => <option key={role}>{role}</option>)}
+                        </select>
+                      </td>
+                      <td>
+                        <select className="form-select form-select-sm w-auto" aria-label={`Department for ${user.email}`}
+                          value={user.departmentId ?? ""} disabled={savingUserId !== null}
+                          onChange={(event) => assignDepartment(user.id, event.target.value)}>
+                          <option value="">Unassigned</option>
+                          {!departments.some((department) => department.id === user.departmentId) && user.departmentId != null &&
+                            <option value={user.departmentId} disabled>{user.departmentName}</option>}
+                          {departments.filter((d) => d.isActive || d.id === user.departmentId).map((department) =>
+                            <option key={department.id} value={department.id} disabled={!department.isActive}>
+                              {department.name}{department.isActive ? "" : " (Inactive)"}
+                            </option>)}
                         </select>
                       </td>
                     </tr>

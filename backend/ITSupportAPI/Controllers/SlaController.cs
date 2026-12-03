@@ -40,7 +40,7 @@ public class SlaController(ApplicationDbContext context) : ControllerBase
 
     private async Task<List<SlaIncident>> ReadIncidents(SlaFilters filters, CancellationToken cancellationToken)
     {
-        var query = context.Tickets.AsNoTracking();
+        var query = context.Tickets.AsNoTracking().ForDepartment(filters.DepartmentId);
         if (filters.From is { } from)
         {
             var start = from.ToDateTime(TimeOnly.MinValue, DateTimeKind.Utc);
@@ -86,7 +86,7 @@ public class SlaController(ApplicationDbContext context) : ControllerBase
     }
 
     public sealed record SlaFilters(DateOnly? From, DateOnly? To, string? Priority,
-        int? TechnicianId, string? Status, string? Search);
+        int? TechnicianId, string? Status, string? Search, int? DepartmentId);
 
     private sealed record SlaIncident(int Id, string Title, string Priority, string Status,
         int? AssignedToId, string? AssignedTo, DateTime CreatedAtUtc, SlaEvaluation Sla);

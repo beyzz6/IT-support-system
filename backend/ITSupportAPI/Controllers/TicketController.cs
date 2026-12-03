@@ -71,7 +71,7 @@ public class TicketController : ControllerBase
     // GET INCIDENTS (Supports filtering and search)
     [Authorize]
     [HttpGet]
-    public IActionResult GetTickets([FromQuery] string? search, [FromQuery] string? status, [FromQuery] string? priority, [FromQuery] string? category)
+    public IActionResult GetTickets([FromQuery] string? search, [FromQuery] string? status, [FromQuery] string? priority, [FromQuery] string? category, [FromQuery] int? departmentId)
     {
         var role = User.FindFirst(ClaimTypes.Role)?.Value;
         var userIdClaim = User.FindFirst(ClaimTypes.NameIdentifier);
@@ -104,6 +104,8 @@ public class TicketController : ControllerBase
         {
             return Forbid();
         }
+
+        query = query.ForDepartment(departmentId);
 
         // Filters
         if (!string.IsNullOrWhiteSpace(status))
@@ -142,6 +144,8 @@ public class TicketController : ControllerBase
                 Priority = Ticket.NormalizePriority(t.Priority),
                 CreatedAt = t.CreatedAt,
                 Sla = SlaService.Evaluate(t.CreatedAt, t.ResolvedAt, t.Status, t.SlaTargetHours, utcNow),
+                DepartmentId = t.DepartmentId,
+                DepartmentName = t.Department != null ? t.Department.Name : null,
                 UserId = t.UserId,
                 CreatedBy = t.User != null ? t.User.FullName : "Unknown",
                 CreatedByEmail = t.User != null ? t.User.Email : null,
@@ -173,6 +177,7 @@ public class TicketController : ControllerBase
         int userId = int.Parse(userIdClaim.Value);
 
         var t = _context.Tickets
+            .Include(t => t.Department)
             .Include(t => t.User)
             .Include(t => t.AssignedTo)
             .Include(t => t.Comments)
@@ -198,6 +203,8 @@ public class TicketController : ControllerBase
             Priority = Ticket.NormalizePriority(t.Priority),
             CreatedAt = t.CreatedAt,
             Sla = SlaService.Evaluate(t.CreatedAt, t.ResolvedAt, t.Status, t.SlaTargetHours, DateTime.UtcNow),
+            DepartmentId = t.DepartmentId,
+            DepartmentName = t.Department?.Name,
             UserId = t.UserId,
             CreatedBy = t.User != null ? t.User.FullName : "Unknown",
             CreatedByEmail = t.User != null ? t.User.Email : null,
@@ -227,6 +234,9 @@ public class TicketController : ControllerBase
 
         var targetHours = SlaService.TargetHours(request.Priority);
         if (targetHours is null) return BadRequest("Invalid incident priority.");
+        var reporter = await _context.Users.AsNoTracking().Where(user => user.Id == userId)
+            .Select(user => new { user.DepartmentId }).SingleOrDefaultAsync();
+        if (reporter is null) return Unauthorized();
 
         var incident = new Ticket
         {
@@ -237,6 +247,7 @@ public class TicketController : ControllerBase
             Status = "New",
             CreatedAt = DateTime.UtcNow,
             SlaTargetHours = targetHours,
+            DepartmentId = reporter.DepartmentId,
             UserId = userId
         };
 
@@ -429,6 +440,8 @@ public class TicketController : ControllerBase
                 Priority = Ticket.NormalizePriority(t.Priority),
                 CreatedAt = t.CreatedAt,
                 Sla = SlaService.Evaluate(t.CreatedAt, t.ResolvedAt, t.Status, t.SlaTargetHours, utcNow),
+                DepartmentId = t.DepartmentId,
+                DepartmentName = t.Department != null ? t.Department.Name : null,
                 UserId = t.UserId,
                 CreatedBy = t.User != null ? t.User.FullName : "Unknown",
                 CreatedByEmail = t.User != null ? t.User.Email : null,
@@ -462,7 +475,7 @@ public class TicketController : ControllerBase
     // DASHBOARD METRICS
     [Authorize]
     [HttpGet("dashboard")]
-    public IActionResult GetDashboard()
+    public IActionResult GetDashboard([FromQuery] int? departmentId)
     {
         var role = User.FindFirst(ClaimTypes.Role)?.Value;
         var userId = int.Parse(User.FindFirst(ClaimTypes.NameIdentifier)!.Value);
@@ -481,7 +494,7 @@ public class TicketController : ControllerBase
             return Forbid();
         }
 
-        var allIncidents = query.ToList();
+        var allIncidents = query.ForDepartment(departmentId).ToList();
 
         int total = allIncidents.Count;
         int newCount = allIncidents.Count(t => Ticket.NormalizeStatus(t.Status) == "New");

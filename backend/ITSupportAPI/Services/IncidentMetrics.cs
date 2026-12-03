@@ -14,12 +14,15 @@ internal sealed class IncidentMetrics
     public int ResolvedIncidents { get; private set; }
     public int OpenIncidents => TotalAssigned - ResolvedIncidents;
     public int OpenCriticalIncidents { get; private set; }
+    public int CriticalIncidents { get; private set; }
     public double ResolutionRate => Percentage(ResolvedIncidents, TotalAssigned);
     public double? AverageResolutionHours => _timedIncidents == 0 ? null : Math.Round(_totalResolutionHours / _timedIncidents, 2);
 
     public void Add(string status, string priority, DateTime createdAt, DateTime? resolvedAt)
     {
         TotalAssigned++;
+        var critical = Ticket.NormalizePriority(priority) == "P1 - Critical";
+        if (critical) CriticalIncidents++;
 
         if (Ticket.IsResolvedStatus(status))
         {
@@ -30,7 +33,7 @@ internal sealed class IncidentMetrics
                 _totalResolutionHours += (end - createdAt).TotalHours;
             }
         }
-        else if (Ticket.NormalizePriority(priority) == "P1 - Critical")
+        else if (critical)
         {
             OpenCriticalIncidents++;
         }
@@ -41,6 +44,7 @@ internal sealed class IncidentMetrics
         TotalAssigned += metrics.TotalAssigned;
         ResolvedIncidents += metrics.ResolvedIncidents;
         OpenCriticalIncidents += metrics.OpenCriticalIncidents;
+        CriticalIncidents += metrics.CriticalIncidents;
         _timedIncidents += metrics._timedIncidents;
         _totalResolutionHours += metrics._totalResolutionHours;
     }

@@ -13,6 +13,9 @@ namespace ITSupportAPI.Models
         [JsonIgnore]
         public string Password { get; set; } = string.Empty;
 
+        public int? DepartmentId { get; set; }
+        public Department? Department { get; set; }
+
         public string Role { get; set; } = "Employee";
         public List<Ticket> Tickets { get; set; } = new();
         public ICollection<Comment> Comments { get; set; }

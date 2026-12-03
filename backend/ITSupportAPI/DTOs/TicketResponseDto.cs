@@ -21,6 +21,8 @@ public class TicketResponseDto
     public DateTime CreatedAt { get; set; }
     public SlaEvaluation? Sla { get; set; }
 
+    public int? DepartmentId { get; set; }
+    public string? DepartmentName { get; set; }
     public int UserId { get; set; }
     public string CreatedBy { get; set; } = string.Empty;
     public string? CreatedByEmail { get; set; }

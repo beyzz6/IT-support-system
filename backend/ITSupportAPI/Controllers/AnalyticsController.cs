@@ -16,12 +16,13 @@ public class AnalyticsController(ApplicationDbContext context) : ControllerBase
     public async Task<IActionResult> GetTechnicians(
         [FromQuery] DateOnly? from,
         [FromQuery] DateOnly? to,
+        [FromQuery] int? departmentId,
         CancellationToken cancellationToken)
     {
         if (from > to)
             return BadRequest("The start date must be on or before the end date.");
 
-        var tickets = context.Tickets.AsNoTracking();
+        var tickets = context.Tickets.AsNoTracking().ForDepartment(departmentId);
         if (from is { } firstDay)
         {
             var start = firstDay.ToDateTime(TimeOnly.MinValue, DateTimeKind.Utc);

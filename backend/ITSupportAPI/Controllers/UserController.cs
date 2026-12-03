@@ -35,7 +35,9 @@ public class UserController : ControllerBase
                 u.Id,
                 u.FullName,
                 u.Email,
-                u.Role
+                u.Role,
+                u.DepartmentId,
+                DepartmentName = u.Department != null ? u.Department.Name : null
             })
             .ToListAsync();
 

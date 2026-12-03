@@ -8,7 +8,7 @@ const types = [
   ["priority-distribution", "Priority Distribution Report"], ["category-distribution", "Category Distribution Report"],
   ["executive-summary", "Executive Summary"],
 ];
-const empty = { from: "", to: "", technicianId: "", priority: "", status: "", category: "" };
+const empty = { from: "", to: "", technicianId: "", priority: "", status: "", category: "", departmentId: "" };
 const parameters = (query) => Object.fromEntries(Object.entries(query).filter(([, value]) => value !== ""));
 const pairs = (items = []) => items.map(item => [item, item]);
 
@@ -130,6 +130,7 @@ export default function ReportsPage() {
   const change = (event) => setDraft({ ...draft, [event.target.name]: event.target.value });
   const filters = [
     ["technicianId", "Technician", (options?.technicians ?? []).map(t => [t.id, t.fullName])],
+    ["departmentId", "Department", [[0, "Unassigned"], ...(options?.departments ?? []).map(d => [d.id, d.name])]],
     ["priority", "Priority", pairs(options?.priorities)],
     ["status", "Status", pairs(options?.statuses)],
     ["category", "Category", pairs(options?.categories)],

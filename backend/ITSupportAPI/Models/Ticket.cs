@@ -17,6 +17,8 @@ namespace ITSupportAPI.Models
         public DateTime CreatedAt { get; set; }
         public DateTime? ResolvedAt { get; private set; }
         public int? SlaTargetHours { get; init; }
+        public int? DepartmentId { get; init; }
+        public Department? Department { get; private set; }
         public int UserId { get; set; }
 
         public void ChangeStatus(string status, DateTime utcNow)

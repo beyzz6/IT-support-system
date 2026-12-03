@@ -237,6 +237,7 @@ function TicketListPage() {
                     <th style={{ width: "90px" }}>INC ID</th>
                     <th>Title & Description</th>
                     <th>Category</th>
+                    <th>Department</th>
                     <th>Priority</th>
                     <th>Status</th>
                     <th>SLA</th>
@@ -269,6 +270,7 @@ function TicketListPage() {
                       <td>
                         <span className="category-pill">{inc.category}</span>
                       </td>
+                      <td>{inc.departmentName ?? "Unassigned"}</td>
                       <td>
                         <span className={`badge-priority ${getPriorityBadgeClass(inc.priority)}`}>
                           {inc.priority}
