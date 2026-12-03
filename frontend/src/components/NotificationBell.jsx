@@ -36,19 +36,18 @@ export default function NotificationBell() {
   }
 
   return (
-    <div ref={root} className="dropdown me-3">
-      <button type="button" className="btn btn-outline-light position-relative" aria-expanded={open}
+    <div ref={root} className="dropdown">
+      <button type="button" className="icon-button position-relative" aria-expanded={open}
         aria-controls="notification-dropdown" aria-label={`Notifications, ${count} unread`}
         onClick={() => {
           setOpenAt(open ? null : location.key);
           if (!open) void refresh();
         }}>
         <i className="bi bi-bell" aria-hidden="true" />
-        {count > 0 && <span className="badge bg-danger ms-1">{count > 99 ? "99+" : count}</span>}
+        {count > 0 && <span className="notification-count">{count > 99 ? "99+" : count}</span>}
       </button>
       {open && (
-        <div id="notification-dropdown" className="dropdown-menu dropdown-menu-end show shadow p-0"
-          style={{ width: "min(22rem, 90vw)", maxHeight: "70vh", overflowY: "auto" }}>
+        <div id="notification-dropdown" className="dropdown-menu dropdown-menu-end notification-menu show p-0">
           <div className="d-flex justify-content-between align-items-center p-3 border-bottom">
             <strong>Notifications</strong>
             <button type="button" className="btn btn-sm btn-link" disabled={!count || busy} onClick={() => read()}>

@@ -1,3 +1,4 @@
+import { incidentPriorityTone, incidentStatusTone, matchesIncident } from "../services/incidentPresentation";
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import api from "../services/api";
@@ -5,6 +6,7 @@ import Navbar from "../components/Navbar";
 import DashboardCard from "../components/DashboardCard";
 import DepartmentFilter from "../components/DepartmentFilter";
 import useDepartments from "../services/useDepartments";
+import { EmptyState, LoadingState } from "../components/Feedback";
 import IncidentDetailModal from "../components/IncidentDetailModal";
 
 function DashboardPage() {
@@ -44,63 +46,28 @@ function DashboardPage() {
     return () => controller.abort();
   }, [departmentId, revision]);
 
-  const filteredIncidents = incidents.filter((inc) => {
-    if (!searchQuery) return true;
-    const q = searchQuery.toLowerCase();
-    return (
-      inc.title?.toLowerCase().includes(q) ||
-      inc.description?.toLowerCase().includes(q) ||
-      inc.id?.toString().includes(q) ||
-      inc.createdBy?.toLowerCase().includes(q)
-    );
-  });
+  const filteredIncidents = incidents.filter((incident) => matchesIncident(incident, searchQuery));
 
-  const getStatusBadgeClass = (st) => {
-    const s = (st || "").toLowerCase();
-    if (s === "new" || s === "bekliyor") return "new";
-    if (s === "in progress" || s === "devam ediyor") return "in-progress";
-    if (s === "pending") return "pending";
-    if (s === "resolved" || s === "tamamlandı") return "resolved";
-    if (s === "closed") return "closed";
-    return "new";
-  };
-
-  const getPriorityBadgeClass = (pr) => {
-    const p = (pr || "").toLowerCase();
-    if (p.includes("p1") || p.includes("critical") || p.includes("yüksek")) return "p1-critical";
-    if (p.includes("p2") || p.includes("high")) return "p2-high";
-    if (p.includes("p3") || p.includes("medium") || p.includes("orta")) return "p3-medium";
-    return "p4-low";
-  };
+  const open = (dashboard?.newIncidents ?? 0) + (dashboard?.pendingIncidents ?? 0) + (dashboard?.inProgressIncidents ?? 0);
+  const resolved = (dashboard?.resolvedIncidents ?? 0) + (dashboard?.closedIncidents ?? 0);
+  const combined = open + resolved;
+  const sla = dashboard?.slaComplianceRate;
 
   return (
     <>
       <Navbar />
 
-      <div className="container-fluid px-4 py-4">
-        {/* Header Title Section */}
-        <div className="d-flex flex-column flex-md-row justify-content-between align-items-md-center mb-4 pb-2 border-bottom">
+      <main id="workspace-content" tabIndex={-1} className="workspace-page">
+        <section className="dashboard-hero" aria-labelledby="dashboard-title">
           <div>
-            <div className="d-flex align-items-center gap-2">
-              <h2 className="fw-bold text-dark mb-0">Operations Command Center</h2>
-              <span className="badge bg-primary bg-opacity-10 text-primary fw-semibold px-2.5 py-1">
-                Live System
-              </span>
-            </div>
-            <p className="text-muted mb-0 small">
-              Real-time monitoring of IT services, incident queue, and resolution metrics.
-            </p>
+            <h1 id="dashboard-title">Operations Dashboard</h1>
+            <p>Track incident activity, critical tickets and SLA compliance.</p>
           </div>
-
-          <div className="d-flex align-items-center gap-2 mt-3 mt-md-0">
-            <button className="btn btn-outline-secondary btn-sm rounded-pill px-3 fw-semibold" onClick={refresh}>
-              <i className="bi bi-arrow-clockwise me-1"></i> Refresh
-            </button>
-            <Link to="/create-incident" className="btn btn-primary btn-sm rounded-pill px-3 fw-semibold shadow-sm">
-              <i className="bi bi-plus-lg me-1"></i> Report Incident
-            </Link>
+          <div className="d-flex align-items-center flex-wrap gap-2">
+            <button className="btn hero-secondary" onClick={refresh}><i className="bi bi-arrow-clockwise me-1" aria-hidden="true" /> Refresh</button>
+            <Link to="/create-incident" className="btn hero-primary"><i className="bi bi-plus-lg me-1" aria-hidden="true" /> Report Incident</Link>
           </div>
-        </div>
+        </section>
 
         {user?.role === "Admin" && <div className="mb-3 d-inline-block">
           <DepartmentFilter id="dashboard-department" value={departmentId} departments={departments}
@@ -111,10 +78,7 @@ function DashboardPage() {
             }} />
         </div>}
         {error ? <p className="alert alert-danger" role="alert">{error}</p> : loading ? (
-          <div className="text-center py-5">
-            <div className="spinner-border text-primary" role="status"></div>
-            <p className="mt-2 text-muted fw-medium">Loading Operations Analytics...</p>
-          </div>
+          <LoadingState skeleton>Loading operations data…</LoadingState>
         ) : (
           <>
             {/* Metric Cards Grid */}
@@ -122,73 +86,66 @@ function DashboardPage() {
               <DashboardCard
                 title="Total Incidents"
                 value={dashboard?.totalIncidents ?? 0}
-                icon="bi-journal-stack"
-                color="linear-gradient(135deg, #2563eb, #1d4ed8)"
+                icon="bi-journals"
+                tone="info"
                 subtitle="All logged tickets"
               />
               <DashboardCard
                 title="New / Pending"
                 value={(dashboard?.newIncidents ?? 0) + (dashboard?.pendingIncidents ?? 0)}
                 icon="bi-exclamation-diamond-fill"
-                color="linear-gradient(135deg, #0284c7, #0369a1)"
+                tone="info"
                 subtitle="Awaiting technician review"
               />
               <DashboardCard
-                title="Active In-Progress"
+                title="In Progress"
                 value={dashboard?.inProgressIncidents ?? 0}
                 icon="bi-gear-wide-connected"
-                color="linear-gradient(135deg, #ea580c, #c2410c)"
+                tone="warning"
                 subtitle="Under active investigation"
               />
               <DashboardCard
                 title="Resolved / Closed"
                 value={(dashboard?.resolvedIncidents ?? 0) + (dashboard?.closedIncidents ?? 0)}
                 icon="bi-check-circle-fill"
-                color="linear-gradient(135deg, #059669, #047857)"
+                tone="positive"
                 subtitle="Finalized issues"
               />
             </div>
 
-            {/* Operational Banner Widgets */}
             <div className="row g-3 mb-4">
-              <div className="col-md-6 col-lg-8">
-                <div className="card enterprise-card p-4 h-100">
-                  <div className="d-flex justify-content-between align-items-center mb-3">
-                    <h6 className="fw-bold text-dark mb-0">
-                      <i className="bi bi-bar-chart-line-fill me-2 text-primary"></i>Service Level Agreement (SLA) Performance
-                    </h6>
-                    <span className="badge bg-success bg-opacity-10 text-success fw-bold px-3 py-1.5 rounded-pill">
-                      {dashboard?.slaComplianceRate == null ? "N/A" : `${dashboard.slaComplianceRate}%`}
-                    </span>
+              <div className="col-md-6 col-xl-5">
+                <section className="card enterprise-card p-4 h-100">
+                  <h2 className="h6 fw-bold mb-3">Incident Distribution</h2>
+                  <div className="distribution-bar mb-3" aria-hidden="true">
+                    {open > 0 && <div className="distribution-open" style={{ width: (100 * open / combined) + "%" }} />}
+                    {resolved > 0 && <div className="distribution-resolved" style={{ width: (100 * resolved / combined) + "%" }} />}
                   </div>
-
-                  <div className="progress mb-2" style={{ height: "10px", borderRadius: "5px" }}>
-                    <div
-                      className="progress-bar bg-success"
-                      role="progressbar"
-                      style={{ width: `${dashboard?.slaComplianceRate ?? 0}%` }}
-                    ></div>
+                  <div className="d-flex flex-wrap gap-3 small">
+                    <span><i className="status-dot distribution-open" aria-hidden="true" />Open <strong>{open}</strong></span>
+                    <span><i className="status-dot distribution-resolved" aria-hidden="true" />Resolved / closed <strong>{resolved}</strong></span>
                   </div>
-                  <div className="d-flex justify-content-between text-muted" style={{ fontSize: "0.78rem" }}>
-                    <span>Incidents resolved within their SLA target</span>
-                  </div>
-                </div>
+                </section>
               </div>
-
-              <div className="col-md-6 col-lg-4">
-                <div className="card enterprise-card p-4 h-100 border-start border-4 border-danger">
-                  <div className="d-flex justify-content-between align-items-center mb-2">
-                    <h6 className="fw-bold text-danger mb-0">
-                      <i className="bi bi-bell-fill me-2"></i>P1 Critical Alerts
-                    </h6>
-                    <span className="badge bg-danger text-white fw-bold px-2.5 py-1 rounded-pill">
-                      {dashboard?.criticalIncidents ?? 0} Critical
-                    </span>
+              <div className="col-md-6 col-xl-4">
+                <section className="card enterprise-card p-4 h-100">
+                  <div className="d-flex align-items-start justify-content-between gap-2 mb-3">
+                    <h2 className="h6 fw-bold mb-0">SLA Performance</h2>
+                    <span className="semantic-badge tone-positive">{sla == null ? "N/A" : sla + "%"}</span>
                   </div>
-                  <p className="text-muted mb-0" style={{ fontSize: "0.85rem" }}>
-                    High-priority production outages requiring immediate technician escalation.
-                  </p>
-                </div>
+                  {sla != null && <div className="progress mb-2" role="progressbar" aria-label="SLA compliance"
+                    aria-valuenow={sla} aria-valuemin={0} aria-valuemax={100}>
+                    <div className="progress-bar bg-success" style={{ width: sla + "%" }} />
+                  </div>}
+                  <p className="text-muted small mb-0">{sla == null ? "No measured SLA outcomes yet." : "Incidents resolved within their SLA target"}</p>
+                </section>
+              </div>
+              <div className="col-xl-3">
+                <section className="card enterprise-card p-4 h-100">
+                  <h2 className="h6 fw-bold mb-2">Critical Incidents</h2>
+                  <span className="semantic-badge tone-danger align-self-start">{dashboard?.criticalIncidents ?? 0} critical</span>
+                  <p className="text-muted small mt-2 mb-0">High-priority incidents in the selected scope</p>
+                </section>
               </div>
             </div>
 
@@ -197,39 +154,36 @@ function DashboardPage() {
               <div className="d-flex flex-column flex-md-row justify-content-between align-items-md-center gap-3 mb-3">
                 <div>
                   <h5 className="fw-bold text-dark mb-1">
-                    <i className="bi bi-list-stars me-2 text-primary"></i>Recent Incidents Stream
+                    Recent Incidents
                   </h5>
                   <p className="text-muted mb-0 small">
-                    Showing latest incident requests across departments.
+                    Latest requests in the selected scope.
                   </p>
                 </div>
 
                 <div className="d-flex align-items-center gap-2">
-                  <div className="input-group input-group-sm" style={{ width: "260px" }}>
+                  <div className="input-group input-group-sm search-field">
                     <span className="input-group-text bg-light border-end-0">
-                      <i className="bi bi-search text-muted"></i>
+                      <i className="bi bi-search text-muted" aria-hidden="true"></i>
                     </span>
                     <input
-                      type="text"
+                      type="search" aria-label="Search recent incidents"
                       className="form-control bg-light border-start-0"
                       placeholder="Search incidents..."
                       value={searchQuery}
                       onChange={(e) => setSearchQuery(e.target.value)}
                     />
                   </div>
-                  <Link to="/incidents" className="btn btn-outline-primary btn-sm fw-semibold rounded-pill px-3">
+                  <Link to="/incidents" className="btn btn-outline-primary btn-sm text-nowrap">
                     View All
                   </Link>
                 </div>
               </div>
 
               {filteredIncidents.length === 0 ? (
-                <div className="text-center py-5 bg-light rounded-3">
-                  <i className="bi bi-inbox fs-1 text-muted opacity-50 d-block mb-2"></i>
-                  <p className="text-muted fw-medium mb-0">No incidents match your current search criteria.</p>
-                </div>
+                <EmptyState>No incidents match the current filters.</EmptyState>
               ) : (
-                <div className="table-responsive">
+                <div className="table-responsive" tabIndex={0} role="region" aria-label="Recent incidents">
                   <table className="table table-enterprise align-middle mb-0">
                     <thead>
                       <tr className="text-uppercase text-muted" style={{ fontSize: "0.75rem", letterSpacing: "0.5px" }}>
@@ -258,13 +212,13 @@ function DashboardPage() {
                             <span className="category-pill">{inc.category}</span>
                           </td>
                           <td>
-                            <span className={`badge-priority ${getPriorityBadgeClass(inc.priority)}`}>
+                            <span className={`badge-priority ${incidentPriorityTone(inc.priority)}`}>
                               {inc.priority}
                             </span>
                           </td>
                           <td>
-                            <span className={`badge-status ${getStatusBadgeClass(inc.status)}`}>
-                              <i className="bi bi-circle-fill" style={{ fontSize: "0.5rem" }}></i>
+                            <span className={`badge-status ${incidentStatusTone(inc.status)}`}>
+                              <i className="bi bi-circle-fill" style={{ fontSize: "0.5rem" }} aria-hidden="true"></i>
                               {inc.status}
                             </span>
                           </td>
@@ -274,10 +228,10 @@ function DashboardPage() {
                           <td>
                             {inc.assignedTo ? (
                               <span className="fw-semibold text-primary" style={{ fontSize: "0.85rem" }}>
-                                <i className="bi bi-person-check me-1"></i>{inc.assignedTo}
+                                <i className="bi bi-person-check me-1" aria-hidden="true"></i>{inc.assignedTo}
                               </span>
                             ) : (
-                              <span className="badge bg-secondary opacity-75">Unassigned</span>
+                              <span className="semantic-badge">Unassigned</span>
                             )}
                           </td>
                           <td className="text-end">
@@ -285,7 +239,7 @@ function DashboardPage() {
                               className="btn btn-sm btn-light border fw-semibold rounded-pill px-3"
                               onClick={() => setSelectedIncidentId(inc.id)}
                             >
-                              Details <i className="bi bi-chevron-right ms-1"></i>
+                              Details <i className="bi bi-chevron-right ms-1" aria-hidden="true"></i>
                             </button>
                           </td>
                         </tr>
@@ -297,7 +251,7 @@ function DashboardPage() {
             </div>
           </>
         )}
-      </div>
+      </main>
 
       {/* Incident Detail Modal Drawer */}
       {selectedIncidentId && (

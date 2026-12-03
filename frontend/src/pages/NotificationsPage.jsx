@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import Navbar from "../components/Navbar";
+import { EmptyState, LoadingState } from "../components/Feedback";
 import NotificationItems from "../components/NotificationItems";
 import { notificationRequest, useNotifications } from "../services/notifications";
 
@@ -38,8 +39,8 @@ export default function NotificationsPage() {
   return (
     <>
       <Navbar />
-      <main className="container py-4">
-        <div className="d-flex justify-content-between align-items-center mb-3">
+      <main id="workspace-content" tabIndex={-1} className="workspace-page workspace-page-narrow">
+        <div className="d-flex flex-wrap gap-3 justify-content-between align-items-center mb-3">
           <h1 className="h3 mb-0">Notifications</h1>
           <button type="button" className="btn btn-outline-primary" onClick={() => read()} disabled={!count || busy}>
             Mark all as read
@@ -50,7 +51,7 @@ export default function NotificationsPage() {
           onChange={(event) => { setFilter(event.target.value); setPage(1); }}>
           <option value="">All</option><option value="false">Unread</option><option value="true">Read</option>
         </select>
-        {!view && <p role="status">Loading notifications…</p>}
+        {!view && <LoadingState skeleton>Loading notifications…</LoadingState>}
         {failed && <p className="alert alert-danger" role="alert">Unable to update notifications.</p>}
         {view?.error && (
           <div className="alert alert-danger" role="alert">
@@ -64,7 +65,7 @@ export default function NotificationsPage() {
               <div className="card enterprise-card">
                 <NotificationItems items={view.data.items} onRead={read} busy={busy} />
               </div>
-            ) : <p>No notifications match this filter.</p>}
+            ) : <EmptyState>No notifications match this filter.</EmptyState>}
             <nav className="d-flex align-items-center gap-3 mt-3" aria-label="Notification pages">
               <button type="button" className="btn btn-outline-secondary" disabled={page === 1}
                 onClick={() => setPage(page - 1)}>Previous</button>

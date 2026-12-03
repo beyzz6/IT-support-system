@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import DashboardCard from "../components/DashboardCard";
 import Navbar from "../components/Navbar";
+import { EmptyState, LoadingState } from "../components/Feedback";
 import DepartmentFilter from "../components/DepartmentFilter";
 import useDepartments from "../services/useDepartments";
 import api from "../services/api";
@@ -71,7 +72,7 @@ function TechnicianPerformancePage() {
   return (
     <>
       <Navbar />
-      <main className="container-fluid px-4 py-4">
+      <main id="workspace-content" tabIndex={-1} className="workspace-page">
         <div className="d-flex justify-content-between align-items-start flex-wrap gap-3 mb-4">
           <div>
             <h1 className="h3 fw-bold">Technician Performance</h1>
@@ -99,6 +100,13 @@ function TechnicianPerformancePage() {
           </div>
           <div className="col-sm-auto">
             <button type="submit" className="btn btn-primary">Apply filters</button>
+            <button type="button" className="btn btn-outline-secondary ms-2" onClick={() => {
+              setDates(initialDates);
+              setFilters(initialDates);
+              setSearch("");
+              setDateError("");
+              reload();
+            }}>Clear</button>
           </div>
           <div className="col-sm">
             <label htmlFor="analytics-search" className="form-label">Search technicians</label>
@@ -109,24 +117,24 @@ function TechnicianPerformancePage() {
 
         {dateError && <div className="alert alert-danger" role="alert">{dateError}</div>}
         {error && <div className="alert alert-danger" role="alert">{error}</div>}
-        {loading && <p className="text-muted" role="status">Loading technician analytics...</p>}
+        {loading && <LoadingState skeleton>Loading technician analytics…</LoadingState>}
 
         {summary && (
           <>
             <div className="row g-3">
               <DashboardCard title="Total Assigned" value={summary.totalAssigned} icon="bi-people"
-                color="#2563eb" subtitle={`Across ${summary.technicianCount} technicians`} />
+                tone="info" subtitle={`Across ${summary.technicianCount} technicians`} />
               <DashboardCard title="Open Incidents" value={summary.openIncidents} icon="bi-exclamation-circle"
-                color="#d97706" subtitle={`${summary.openCriticalIncidents} critical`} />
+                tone="warning" subtitle={`${summary.openCriticalIncidents} critical`} />
               <DashboardCard title="Resolution Rate" value={`${number.format(summary.resolutionRate)}%`} icon="bi-check-circle"
-                color="#059669" subtitle={`${summary.resolvedIncidents} resolved incidents`} />
+                tone="positive" subtitle={`${summary.resolvedIncidents} resolved incidents`} />
               <DashboardCard title="Average Resolution" value={hours(summary.averageResolutionHours)} icon="bi-clock"
-                color="#4f46e5" subtitle="Incidents with recorded resolution times" />
+                tone="info" subtitle="Incidents with recorded resolution times" />
             </div>
 
             {summary.totalAssigned === 0 && <p className="text-muted">No assigned incidents match the selected dates.</p>}
             {technicians.length === 0 && (
-              <p className="text-muted">{summary.technicianCount === 0 ? "No technicians found." : "No technicians match your search."}</p>
+              <EmptyState>{summary.technicianCount === 0 ? "No technicians found." : "No technicians match your search."}</EmptyState>
             )}
 
             {technicians.length > 0 && (
@@ -148,7 +156,7 @@ function TechnicianPerformancePage() {
 
                 <section className="card enterprise-card p-4" aria-labelledby="performance-title">
                   <h2 id="performance-title" className="h5 fw-semibold mb-3">Technician Performance</h2>
-                  <div className="table-responsive">
+                  <div className="table-responsive" tabIndex={0} role="region" aria-label="Technician performance">
                     <table className="table table-hover align-middle mb-0">
                       <thead className="table-light">
                         <tr>

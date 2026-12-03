@@ -1,5 +1,6 @@
-﻿import { useEffect, useState } from "react";
+import { useEffect, useState } from "react";
 import Navbar from "../components/Navbar";
+import { EmptyState, LoadingState, StatusToast } from "../components/Feedback";
 import useDepartments from "../services/useDepartments";
 import api from "../services/api";
 
@@ -81,15 +82,15 @@ function UserManagementPage() {
   return (
     <>
       <Navbar />
-      <main className="container-fluid px-4 py-4">
+      <main id="workspace-content" tabIndex={-1} className="workspace-page">
         <h1 className="h3 fw-bold mb-4">User Management</h1>
         {error && <div className="alert alert-danger" role="alert">{error}</div>}
-        {notice && <div className="alert alert-success" role="status">{notice}</div>}
-        {loading && <p className="text-muted" role="status">Loading users...</p>}
-        {!loading && !error && users.length === 0 && <p className="text-muted">No users found.</p>}
+        {notice && <StatusToast onClose={() => setNotice("")}>{notice}</StatusToast>}
+        {loading && <LoadingState skeleton>Loading users…</LoadingState>}
+        {!loading && !error && users.length === 0 && <EmptyState>No users found.</EmptyState>}
         {users.length > 0 && (
           <div className="card shadow-sm border-0 rounded-3">
-            <div className="table-responsive">
+            <div className="table-responsive" tabIndex={0} role="region" aria-label="Users">
               <table className="table table-hover align-middle mb-0">
                 <thead className="table-light">
                   <tr>

@@ -1,6 +1,8 @@
 import { useEffect, useRef, useState } from "react";
 import api from "../services/api";
 import AttachmentPicker, { AttachmentProgress } from "./AttachmentPicker";
+import ConfirmDialog from "./ConfirmDialog";
+import { LoadingState } from "./Feedback";
 import { uploadAttachments } from "../services/attachments";
 
 export default function IncidentAttachments({ incidentId, onChange }) {
@@ -12,6 +14,7 @@ export default function IncidentAttachments({ incidentId, onChange }) {
   const [files, setFiles] = useState([]);
   const [progress, setProgress] = useState(null);
   const [preview, setPreview] = useState(null);
+  const [deleteItem, setDeleteItem] = useState(null);
   const request = useRef(null);
 
   useEffect(() => {
@@ -32,8 +35,8 @@ export default function IncidentAttachments({ incidentId, onChange }) {
     request.current = controller;
     try {
       await action(controller.signal);
-    } catch (failure) {
-      if (!controller.signal.aborted) setError(failure.response?.data?.message || fallback);
+    } catch {
+      if (!controller.signal.aborted) setError(fallback);
     } finally {
       if (!controller.signal.aborted) setBusy(false);
     }
@@ -79,7 +82,7 @@ export default function IncidentAttachments({ incidentId, onChange }) {
   }
 
   function remove(item) {
-    if (!window.confirm(`Delete ${item.originalFileName}?`)) return;
+    setDeleteItem(null);
     void perform(async (signal) => {
       await api.delete(`${base}/${item.id}`, { signal });
       if (signal.aborted) return;
@@ -101,7 +104,7 @@ export default function IncidentAttachments({ incidentId, onChange }) {
         <button type="button" className="btn btn-sm btn-link" onClick={() => setPreview(null)}>Close preview</button>
       </div>}
       {error && <p className="alert alert-danger" role="alert">{error}</p>}
-      {items === null && !error && <p role="status">Loading attachments…</p>}
+      {items === null && !error && <LoadingState>Loading attachments…</LoadingState>}
       {items?.length === 0 && <p className="text-muted">No attachments.</p>}
       {items?.length > 0 && (
         <ul className="list-group">
@@ -114,11 +117,14 @@ export default function IncidentAttachments({ incidentId, onChange }) {
               {["image/png", "image/jpeg"].includes(item.contentType) && <button type="button"
                 className="btn btn-sm btn-outline-secondary" disabled={busy} onClick={() => showPreview(item)}>Preview</button>}
               <button type="button" className="btn btn-sm btn-outline-primary" disabled={busy} onClick={() => download(item)}>Download</button>
-              {item.canDelete && <button type="button" className="btn btn-sm btn-outline-danger" disabled={busy} onClick={() => remove(item)}>Delete</button>}
+              {item.canDelete && <button type="button" className="btn btn-sm btn-outline-danger" disabled={busy} onClick={() => setDeleteItem(item)}>Delete</button>}
             </li>
           ))}
         </ul>
       )}
+      {deleteItem && <ConfirmDialog title="Delete attachment?" onCancel={() => setDeleteItem(null)} onConfirm={() => remove(deleteItem)}>
+        {deleteItem.originalFileName} will be removed from this incident.
+      </ConfirmDialog>}
     </section>
   );
 }

@@ -1,14 +1,14 @@
 const badgeColors = {
-  "Within SLA": "text-bg-primary",
-  "At Risk": "text-bg-warning",
-  Breached: "text-bg-danger",
-  "SLA Met": "text-bg-success",
-  "SLA Missed": "text-bg-danger",
+  "Within SLA": "tone-info",
+  "At Risk": "tone-warning",
+  Breached: "tone-danger",
+  "SLA Met": "tone-positive",
+  "SLA Missed": "tone-danger",
 };
 
 export function SlaBadge({ sla }) {
   const status = sla?.status ?? "Unknown";
-  return <span className={`badge ${badgeColors[status] ?? "text-bg-secondary"}`}>{status}</span>;
+  return <span className={`semantic-badge ${badgeColors[status] ?? ""}`}>{status}</span>;
 }
 
 export function SlaDeadline({ value }) {

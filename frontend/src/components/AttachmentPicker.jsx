@@ -35,7 +35,7 @@ export default function AttachmentPicker({ files, onFiles, disabled = false }) {
   }
 
   return (
-    <div className={`border rounded p-3 mb-3 ${dragging ? "border-primary bg-light" : ""}`}
+    <div className="attachment-dropzone p-3 mb-3" data-dragging={dragging}
       onDragOver={(event) => { event.preventDefault(); if (!disabled) setDragging(true); }}
       onDragLeave={() => setDragging(false)}
       onDrop={(event) => {

@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import Navbar from "../components/Navbar";
+import { LoadingState, StatusToast } from "../components/Feedback";
 import api from "../services/api";
 
 const types = [
@@ -46,7 +47,7 @@ function ReportTable({ table }) {
       {table.rowCount > table.rows.length &&
         <p className="small text-muted">Showing {table.rows.length} of {table.rowCount} rows. Exports include all rows.</p>}
       {table.rows.length === 0 && <p className="text-muted mb-0">No matching rows.</p>}
-      {(table.rows.length > 0 || table.total) && <div className="table-responsive">
+      {(table.rows.length > 0 || table.total) && <div className="table-responsive" tabIndex={0} role="region" aria-label="Report results">
         <table className="table table-sm table-striped align-middle mb-0">
           <thead><tr>{table.columns.map(c => <th key={c.label} scope="col">{c.label}</th>)}</tr></thead>
           <tbody>{table.rows.map((row, index) => <tr key={index}>
@@ -69,6 +70,7 @@ export default function ReportsPage() {
   const [error, setError] = useState("");
   const [exportError, setExportError] = useState("");
   const [exporting, setExporting] = useState("");
+  const [notice, setNotice] = useState("");
   const exportRequest = useRef(null);
   const current = preview?.query === query ? preview.data : null;
   useEffect(() => () => exportRequest.current?.abort(), []);
@@ -98,6 +100,11 @@ export default function ReportsPage() {
   function apply(type, filters) {
     setError("");
     setExportError("");
+    setNotice("");
+    if (filters.from && filters.to && filters.from > filters.to) {
+      setError("The start date must be on or before the end date.");
+      return;
+    }
     setQuery({ type, ...filters });
   }
 
@@ -107,6 +114,7 @@ export default function ReportsPage() {
     exportRequest.current = abort;
     setExporting(format);
     setExportError("");
+    setNotice("");
     try {
       const { data } = await api.get(`/Reports/export/${format}`, { params: parameters(query), responseType: "blob", signal: abort.signal });
       if (abort.signal.aborted) return;
@@ -117,6 +125,7 @@ export default function ReportsPage() {
       document.body.append(link);
       link.click();
       link.remove();
+      setNotice("Report download started.");
       setTimeout(() => URL.revokeObjectURL(url), 30_000);
     } catch (err) {
       const message = await errorMessage(err, "Unable to export the report.");
@@ -139,7 +148,7 @@ export default function ReportsPage() {
   return (
     <>
       <Navbar />
-      <main className="container-fluid px-4 py-4">
+      <main id="workspace-content" tabIndex={-1} className="workspace-page">
         <h1 className="h3 fw-bold">Reports</h1>
         <div className="row row-cols-2 row-cols-md-4 g-2 mb-4" aria-label="Report types">
           {types.map(([type, name]) => <div className="col" key={type}>
@@ -170,8 +179,9 @@ export default function ReportsPage() {
         {optionsError && <p role="alert" className="alert alert-warning">{optionsError}</p>}
         {error && <p role="alert" className="alert alert-danger">{error}</p>}
         {exportError && <p role="alert" className="alert alert-danger">{exportError}</p>}
-        {!current && !error && <p role="status">Loading report…</p>}
-        {current && <>
+        {notice && <StatusToast onClose={() => setNotice("")}>{notice}</StatusToast>}
+        {!current && !error && <LoadingState skeleton>Loading report…</LoadingState>}
+        {current && !error && <>
           <div className="d-flex flex-wrap justify-content-between gap-2 mb-3">
             <div><h2 className="h5 mb-1">{current.title}</h2><p className="small text-muted mb-0">{current.filters}</p></div>
             <div className="d-flex gap-2 align-items-start">

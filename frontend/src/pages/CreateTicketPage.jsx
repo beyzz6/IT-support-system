@@ -70,14 +70,14 @@ function CreateTicketPage() {
     <>
       <Navbar />
 
-      <div className="container py-4" style={{ maxWidth: "960px" }}>
+      <main id="workspace-content" tabIndex={-1} className="workspace-page workspace-page-narrow">
         {/* Header Breadcrumb */}
         <div className="mb-4">
           <Link to="/incidents" className="text-decoration-none text-muted small fw-semibold">
-            <i className="bi bi-arrow-left me-1"></i> Back to Incidents Workspace
+            <i className="bi bi-arrow-left me-1" aria-hidden="true"></i> Back to Incidents Workspace
           </Link>
           <h2 className="fw-bold text-dark mt-1">
-            <i className="bi bi-shield-plus me-2 text-primary"></i>Report New IT Incident
+            <i className="bi bi-shield-plus me-2 text-primary" aria-hidden="true"></i>Report New IT Incident
           </h2>
           <p className="text-muted small mb-0">
             Submit a technical issue or service request to the IT Operations team.
@@ -94,11 +94,12 @@ function CreateTicketPage() {
 
               <form onSubmit={handleSubmit}>
                 <div className="mb-3">
-                  <label className="form-label fw-semibold text-dark">
+                  <label className="form-label" htmlFor="incident-title">
                     Incident Summary / Title <span className="text-danger">*</span>
                   </label>
                   <input
                     type="text"
+                    id="incident-title"
                     className="form-control"
                     name="title"
                     placeholder="e.g. Cannot access corporate VPN server"
@@ -110,8 +111,9 @@ function CreateTicketPage() {
 
                 <div className="row g-3 mb-3">
                   <div className="col-md-6">
-                    <label className="form-label fw-semibold text-dark">Service Category</label>
+                    <label className="form-label" htmlFor="incident-form-category">Service Category</label>
                     <select
+                      id="incident-form-category"
                       className="form-select"
                       name="category"
                       value={incident.category}
@@ -127,8 +129,9 @@ function CreateTicketPage() {
                   </div>
 
                   <div className="col-md-6">
-                    <label className="form-label fw-semibold text-dark">Urgency / Severity Level</label>
+                    <label className="form-label" htmlFor="incident-form-priority">Urgency / Severity Level</label>
                     <select
+                      id="incident-form-priority"
                       className="form-select"
                       name="priority"
                       value={incident.priority}
@@ -143,10 +146,11 @@ function CreateTicketPage() {
                 </div>
 
                 <div className="mb-4">
-                  <label className="form-label fw-semibold text-dark">
+                  <label className="form-label" htmlFor="incident-description">
                     Detailed Description <span className="text-danger">*</span>
                   </label>
                   <textarea
+                    id="incident-description"
                     className="form-control"
                     name="description"
                     rows="6"
@@ -175,7 +179,7 @@ function CreateTicketPage() {
                       </>
                     ) : (
                       <>
-                        <i className="bi bi-send me-1.5"></i> Submit Incident
+                        <i className="bi bi-send me-1.5" aria-hidden="true"></i> Submit Incident
                       </>
                     )}
                   </button>
@@ -188,12 +192,12 @@ function CreateTicketPage() {
           <div className="col-lg-4">
             <div className="card enterprise-card p-4 bg-light">
               <h6 className="fw-bold text-dark mb-3">
-                <i className="bi bi-info-circle-fill me-2 text-primary"></i>Reporting Guidelines
+                <i className="bi bi-info-circle-fill me-2 text-primary" aria-hidden="true"></i>Reporting Guidelines
               </h6>
 
               <ul className="list-unstyled d-flex flex-column gap-3 mb-0" style={{ fontSize: "0.85rem" }}>
                 <li className="d-flex gap-2">
-                  <i className="bi bi-shield-exclamation text-danger fs-5 lh-1"></i>
+                  <i className="bi bi-shield-exclamation text-danger fs-5 lh-1" aria-hidden="true"></i>
                   <div>
                     <strong className="text-dark d-block">P1 Critical Emergencies</strong>
                     For urgent site outages or security breaches, notify the on-call team immediately after filing.
@@ -201,7 +205,7 @@ function CreateTicketPage() {
                 </li>
 
                 <li className="d-flex gap-2">
-                  <i className="bi bi-clock-history text-primary fs-5 lh-1"></i>
+                  <i className="bi bi-clock-history text-primary fs-5 lh-1" aria-hidden="true"></i>
                   <div>
                     <strong className="text-dark d-block">Resolution SLAs</strong>
                     P1: &lt; 2 Hours | P2: &lt; 8 Hours | P3: &lt; 24 Hours | P4: &lt; 48 Hours.
@@ -209,7 +213,7 @@ function CreateTicketPage() {
                 </li>
 
                 <li className="d-flex gap-2">
-                  <i className="bi bi-file-earmark-code text-secondary fs-5 lh-1"></i>
+                  <i className="bi bi-file-earmark-code text-secondary fs-5 lh-1" aria-hidden="true"></i>
                   <div>
                     <strong className="text-dark d-block">Helpful Information</strong>
                     Please specify device IP, app versions, or screenshot details when available.
@@ -219,7 +223,7 @@ function CreateTicketPage() {
             </div>
           </div>
         </div>
-      </div>
+      </main>
     </>
   );
 }

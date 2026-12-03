@@ -1,4 +1,7 @@
+import { incidentPriorityTone, incidentStatusTone } from "../services/incidentPresentation";
 import IncidentAttachments from "./IncidentAttachments";
+import AppDialog from "./AppDialog";
+import { LoadingState } from "./Feedback";
 import { SlaBadge, SlaDeadline, SlaDuration } from "./SlaStatus";
 import { useCallback, useEffect, useState } from "react";
 import api from "../services/api";
@@ -15,6 +18,8 @@ function IncidentDetailModal({ incidentId, user, onClose, onRefresh }) {
   const [submittingComment, setSubmittingComment] = useState(false);
   const [assigning, setAssigning] = useState(false);
   const [activeTab, setActiveTab] = useState("overview");
+  const [error, setError] = useState("");
+  const [notice, setNotice] = useState("");
 
   const fetchIncidentDetails = useCallback((showLoading = true) => {
     if (showLoading) setLoading(true);
@@ -27,8 +32,8 @@ function IncidentDetailModal({ incidentId, user, onClose, onRefresh }) {
         }
         setLoading(false);
       })
-      .catch(err => {
-        console.error("Error loading incident details:", err);
+      .catch(() => {
+        setError("Unable to load this incident.");
         setLoading(false);
       });
   }, [incidentId]);
@@ -36,7 +41,7 @@ function IncidentDetailModal({ incidentId, user, onClose, onRefresh }) {
   const fetchComments = useCallback(() => {
     api.get(`/Comment/${incidentId}`)
       .then(res => setComments(res.data))
-      .catch(err => console.error("Error loading comments:", err));
+      .catch(() => setError("Unable to load incident comments."));
   }, [incidentId]);
 
   useEffect(() => {
@@ -48,20 +53,23 @@ function IncidentDetailModal({ incidentId, user, onClose, onRefresh }) {
     if (user?.role === "Admin") {
       api.get("/Incident/technicians")
         .then(res => setTechnicians(res.data))
-        .catch(err => console.error("Error fetching technicians:", err));
+        .catch(() => setError("Unable to load the technician list."));
     }
     return () => clearTimeout(request);
   }, [incidentId, fetchIncidentDetails, fetchComments, user?.role]);
 
   const handleAssignTechnician = async () => {
     if (!selectedTechId) return;
+    setError("");
+    setNotice("");
     setAssigning(true);
     try {
       await api.put(`/Incident/${incidentId}/assign`, { technicianId: parseInt(selectedTechId) });
+      setNotice("Incident assigned.");
       fetchIncidentDetails();
       if (onRefresh) onRefresh();
-    } catch (err) {
-      alert("Failed to assign technician: " + (err.response?.data || err.message));
+    } catch {
+      setError("Unable to assign this incident. Refresh and try again.");
     } finally {
       setAssigning(false);
     }
@@ -69,16 +77,19 @@ function IncidentDetailModal({ incidentId, user, onClose, onRefresh }) {
 
   const handleUpdateStatus = async () => {
     if (!selectedStatus) return;
+    setError("");
+    setNotice("");
     try {
       await api.put(`/Incident/${incidentId}/status`, {
         status: selectedStatus,
         comment: statusComment
       });
       setStatusComment("");
+      setNotice("Incident status updated.");
       fetchIncidentDetails();
       if (onRefresh) onRefresh();
-    } catch (err) {
-      alert("Failed to update status: " + (err.response?.data?.message || err.message));
+    } catch {
+      setError("Unable to update incident status. Refresh and try again.");
     }
   };
 
@@ -86,75 +97,59 @@ function IncidentDetailModal({ incidentId, user, onClose, onRefresh }) {
     e.preventDefault();
     if (!newComment.trim()) return;
 
+    setError("");
+    setNotice("");
     setSubmittingComment(true);
     try {
       await api.post(`/Comment/${incidentId}`, { content: newComment });
       setNewComment("");
+      setNotice("Comment posted.");
       fetchComments();
       fetchIncidentDetails(); // update comments count & history
-    } catch (err) {
-      alert("Failed to post comment: " + (err.response?.data || err.message));
+    } catch {
+      setError("Unable to post the comment. Try again.");
     } finally {
       setSubmittingComment(false);
     }
   };
 
-  const getStatusBadgeClass = (st) => {
-    const s = (st || "").toLowerCase();
-    if (s === "new" || s === "bekliyor") return "new";
-    if (s === "in progress" || s === "devam ediyor") return "in-progress";
-    if (s === "pending") return "pending";
-    if (s === "resolved" || s === "tamamlandı") return "resolved";
-    if (s === "closed") return "closed";
-    return "new";
-  };
-
-  const getPriorityBadgeClass = (pr) => {
-    const p = (pr || "").toLowerCase();
-    if (p.includes("p1") || p.includes("critical") || p.includes("yüksek")) return "p1-critical";
-    if (p.includes("p2") || p.includes("high")) return "p2-high";
-    if (p.includes("p3") || p.includes("medium") || p.includes("orta")) return "p3-medium";
-    return "p4-low";
-  };
-
   if (!incidentId) return null;
 
   return (
-    <div className="modal fade show d-block" tabIndex="-1" style={{ backgroundColor: "rgba(15, 23, 42, 0.6)", backdropFilter: "blur(4px)" }}>
-      <div className="modal-dialog modal-lg modal-dialog-centered modal-dialog-scrollable">
-        <div className="modal-content border-0 shadow-lg rounded-4 overflow-hidden">
+    <AppDialog titleId="incident-dialog-title" onClose={onClose}>
+      <div className="modal-dialog">
+        <div className="modal-content">
           
           {/* Modal Header */}
-          <div className="modal-header bg-dark text-white px-4 py-3 border-0 d-flex justify-content-between align-items-center">
+          <div className="modal-header px-4 py-3 d-flex justify-content-between align-items-start gap-3">
             <div>
-              <div className="d-flex align-items-center gap-2 mb-1">
+              <div className="d-flex flex-wrap align-items-center gap-2 mb-1">
                 <span className="badge bg-primary text-uppercase font-monospace">INC-{incidentId}</span>
                 {incident && (
                   <>
-                    <span className={`badge-status ${getStatusBadgeClass(incident.status)}`}>
-                      <i className="bi bi-circle-fill" style={{ fontSize: "0.5rem" }}></i>
+                    <span className={`badge-status ${incidentStatusTone(incident.status)}`}>
+                      <i className="bi bi-circle-fill" style={{ fontSize: "0.5rem" }} aria-hidden="true"></i>
                       {incident.status}
                     </span>
-                    <span className={`badge-priority ${getPriorityBadgeClass(incident.priority)}`}>
+                    <span className={`badge-priority ${incidentPriorityTone(incident.priority)}`}>
                       {incident.priority}
                     </span>
                   </>
                 )}
               </div>
-              <h5 className="modal-title fw-bold text-white fs-5 mb-0">
-                {loading ? "Loading Incident..." : incident?.title}
-              </h5>
+              <h2 id="incident-dialog-title" className="modal-title h5 fw-bold mb-0 text-break">
+                {incident?.title ?? "Incident details"}
+              </h2>
             </div>
-            <button type="button" className="btn-close btn-close-white" onClick={onClose}></button>
+            <button type="button" className="btn-close" aria-label="Close incident details" onClick={onClose} />
           </div>
 
           {/* Modal Body */}
           <div className="modal-body p-4">
+            {error && <p className="alert alert-danger" role="alert">{error}</p>}
+            {notice && <p className="alert alert-success" role="status">{notice}</p>}
             {loading ? (
-              <div className="text-center py-5">
-                <div className="spinner-border text-primary" role="status"></div>
-                <p className="mt-2 text-muted">Retrieving incident data...</p>
-              </div>
+              <LoadingState skeleton>Loading incident details…</LoadingState>
             ) : incident ? (
               <>
                 <section className="border rounded-3 p-3 mb-4">
@@ -172,32 +167,32 @@ function IncidentDetailModal({ incidentId, user, onClose, onRefresh }) {
                 <ul className="nav nav-tabs mb-4 border-bottom">
                   <li className="nav-item">
                     <button
-                      className={`nav-link fw-semibold ${activeTab === "overview" ? "active text-primary border-primary border-bottom-2" : "text-muted"}`}
-                      onClick={() => setActiveTab("overview")}
+                      className={`nav-link fw-semibold ${activeTab === "overview" ? "active text-primary border-primary " : "text-muted"}`}
+                      aria-pressed={activeTab === "overview"} onClick={() => setActiveTab("overview")}
                     >
-                      <i className="bi bi-file-earmark-text me-1.5"></i>Overview
+                      <i className="bi bi-file-earmark-text me-2" aria-hidden="true"></i>Overview
                     </button>
                   </li>
                   <li className="nav-item">
                     <button
-                      className={`nav-link fw-semibold ${activeTab === "timeline" ? "active text-primary border-primary border-bottom-2" : "text-muted"}`}
-                      onClick={() => setActiveTab("timeline")}
+                      className={`nav-link fw-semibold ${activeTab === "timeline" ? "active text-primary border-primary " : "text-muted"}`}
+                      aria-pressed={activeTab === "timeline"} onClick={() => setActiveTab("timeline")}
                     >
-                      <i className="bi bi-clock-history me-1.5"></i>Audit Log ({incident.histories?.length || 0})
+                      <i className="bi bi-clock-history me-2" aria-hidden="true"></i>Audit Log ({incident.histories?.length || 0})
                     </button>
                   </li>
                   <li className="nav-item">
                     <button
-                      className={`nav-link fw-semibold ${activeTab === "comments" ? "active text-primary border-primary border-bottom-2" : "text-muted"}`}
-                      onClick={() => setActiveTab("comments")}
+                      className={`nav-link fw-semibold ${activeTab === "comments" ? "active text-primary border-primary " : "text-muted"}`}
+                      aria-pressed={activeTab === "comments"} onClick={() => setActiveTab("comments")}
                     >
-                      <i className="bi bi-chat-left-text me-1.5"></i>Comments ({comments.length})
+                      <i className="bi bi-chat-left-text me-2" aria-hidden="true"></i>Comments ({comments.length})
                     </button>
                   </li>
                   <li className="nav-item">
                     <button type="button"
-                      className={`nav-link fw-semibold ${activeTab === "attachments" ? "active text-primary border-primary border-bottom-2" : "text-muted"}`}
-                      onClick={() => setActiveTab("attachments")}>
+                      className={`nav-link fw-semibold ${activeTab === "attachments" ? "active text-primary border-primary " : "text-muted"}`}
+                      aria-pressed={activeTab === "attachments"} onClick={() => setActiveTab("attachments")}>
                       <i className="bi bi-paperclip me-1" aria-hidden="true" />Attachments
                     </button>
                   </li>
@@ -209,7 +204,7 @@ function IncidentDetailModal({ incidentId, user, onClose, onRefresh }) {
                 {activeTab === "overview" && (
                   <div className="row g-4">
                     <div className="col-lg-7">
-                      <div className="bg-light p-3.5 rounded-3 border mb-3">
+                      <div className="bg-light p-3 rounded-3 border mb-3">
                         <h6 className="fw-bold text-uppercase text-muted" style={{ fontSize: "0.75rem", letterSpacing: "0.5px" }}>
                           Description
                         </h6>
@@ -222,7 +217,7 @@ function IncidentDetailModal({ incidentId, user, onClose, onRefresh }) {
                       {(user?.role === "Admin" || user?.role === "Technician") && (
                         <div className="card enterprise-card p-3 mb-3 border-primary bg-primary bg-opacity-10">
                           <h6 className="fw-bold text-primary mb-3">
-                            <i className="bi bi-gear-fill me-2"></i>Incident Operations & Status Control
+                            <i className="bi bi-gear-fill me-2" aria-hidden="true"></i>Incident Operations & Status Control
                           </h6>
 
                           {/* Admin Assign Tech */}
@@ -315,7 +310,7 @@ function IncidentDetailModal({ incidentId, user, onClose, onRefresh }) {
                             <span className="text-muted">Assigned Technician:</span>
                             <span className="fw-semibold text-primary">
                               {incident.assignedTo ? (
-                                <span><i className="bi bi-person-check me-1"></i>{incident.assignedTo}</span>
+                                <span><i className="bi bi-person-check me-1" aria-hidden="true"></i>{incident.assignedTo}</span>
                               ) : (
                                 <span className="badge bg-secondary">Unassigned</span>
                               )}
@@ -337,7 +332,7 @@ function IncidentDetailModal({ incidentId, user, onClose, onRefresh }) {
                 {activeTab === "timeline" && (
                   <div>
                     <h6 className="fw-bold text-muted mb-3">
-                      <i className="bi bi-shield-check me-2 text-primary"></i>Audit Trail & Event History
+                      <i className="bi bi-shield-check me-2 text-primary" aria-hidden="true"></i>Audit Trail & Event History
                     </h6>
                     {incident.histories && incident.histories.length > 0 ? (
                       <div className="timeline">
@@ -366,13 +361,13 @@ function IncidentDetailModal({ incidentId, user, onClose, onRefresh }) {
                 {activeTab === "comments" && (
                   <div>
                     <h6 className="fw-bold text-muted mb-3">
-                      <i className="bi bi-chat-dots me-2 text-primary"></i>Work Notes & Resolution Comments
+                      <i className="bi bi-chat-dots me-2 text-primary" aria-hidden="true"></i>Work Notes & Resolution Comments
                     </h6>
 
                     <div className="comments-stream mb-4" style={{ maxHeight: "300px", overflowY: "auto" }}>
                       {comments.length === 0 ? (
                         <div className="text-center py-4 text-muted bg-light rounded-3">
-                          <i className="bi bi-chat-square-dots fs-3 d-block mb-1 opacity-50"></i>
+                          <i className="bi bi-chat-square-dots fs-3 d-block mb-1 opacity-50" aria-hidden="true"></i>
                           No comments posted yet.
                         </div>
                       ) : (
@@ -381,7 +376,7 @@ function IncidentDetailModal({ incidentId, user, onClose, onRefresh }) {
                             <div className="d-flex justify-content-between align-items-center mb-1">
                               <div className="d-flex align-items-center gap-2">
                                 <span className="fw-bold text-dark">{c.userName}</span>
-                                <span className="badge bg-secondary px-1.5" style={{ fontSize: "0.65rem" }}>
+                                <span className="badge bg-secondary px-2" style={{ fontSize: "0.65rem" }}>
                                   {c.userRole}
                                 </span>
                               </div>
@@ -425,14 +420,14 @@ function IncidentDetailModal({ incidentId, user, onClose, onRefresh }) {
           </div>
 
           {/* Modal Footer */}
-          <div className="modal-footer bg-light px-4 py-2.5 border-top">
+          <div className="modal-footer bg-light px-4 py-2 border-top">
             <button type="button" className="btn btn-secondary btn-sm px-4 fw-semibold" onClick={onClose}>
               Close
             </button>
           </div>
         </div>
       </div>
-    </div>
+    </AppDialog>
   );
 }
 

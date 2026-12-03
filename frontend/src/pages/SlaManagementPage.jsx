@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import Navbar from "../components/Navbar";
+import { EmptyState, LoadingState } from "../components/Feedback";
 import DepartmentFilter from "../components/DepartmentFilter";
 import useDepartments from "../services/useDepartments";
 import DashboardCard from "../components/DashboardCard";
@@ -78,7 +79,7 @@ function SlaManagementPage() {
   return (
     <>
       <Navbar />
-      <main className="container-fluid px-4 py-4">
+      <main id="workspace-content" tabIndex={-1} className="workspace-page">
         <div className="d-flex flex-wrap justify-content-between gap-3 mb-4">
           <div>
             <h1 className="h3 fw-bold">SLA Management</h1>
@@ -109,22 +110,29 @@ function SlaManagementPage() {
             options={slaStatuses.map((value) => ({ value, label: value }))} />
           <div className="col-sm-auto"><DepartmentFilter id="sla-department" value={draft.departmentId} departments={departments}
             onChange={(value) => setDraft({ ...draft, departmentId: value })} /></div>
-          <div className="col-sm-auto"><button className="btn btn-primary" type="submit">Apply filters</button></div>
+          <div className="col-sm-auto d-flex gap-2">
+            <button className="btn btn-primary" type="submit">Apply filters</button>
+            <button className="btn btn-outline-secondary" type="button" onClick={() => {
+              setDraft(initialFilters);
+              setFilterError("");
+              load(initialFilters);
+            }}>Clear</button>
+          </div>
         </form>
         {filterError && <p className="alert alert-warning" role="alert">{filterError}</p>}
-        {loading && <p className="text-muted" role="status">Loading SLA data…</p>}
+        {loading && <LoadingState skeleton>Loading SLA data…</LoadingState>}
         {error && <p className="alert alert-danger" role="alert">{error}</p>}
         {!loading && !error && summary && (
           <>
             <div className="row g-3">
-              <DashboardCard title="SLA Compliance" value={rate(summary.complianceRate)} icon="bi-check-circle" color="#059669"
+              <DashboardCard title="SLA Compliance" value={rate(summary.complianceRate)} icon="bi-check-circle" tone="positive"
                 subtitle={`${summary.slaMet} met · ${summary.slaMissed} missed`} />
-              <DashboardCard title="Within SLA" value={summary.withinSla} icon="bi-clock" color="#2563eb" />
-              <DashboardCard title="At Risk" value={summary.atRisk.length} icon="bi-exclamation-triangle" color="#b45309" />
-              <DashboardCard title="Breached" value={summary.breached.length} icon="bi-alarm" color="#dc2626" />
+              <DashboardCard title="Within SLA" value={summary.withinSla} icon="bi-clock" tone="info" />
+              <DashboardCard title="At Risk" value={summary.atRisk.length} icon="bi-exclamation-triangle" tone="warning" />
+              <DashboardCard title="Breached" value={summary.breached.length} icon="bi-alarm" tone="danger" />
             </div>
             <p className="text-muted small">{summary.totalEvaluated} evaluated · {summary.unknown} unknown</p>
-            {summary.incidents.length === 0 ? <p className="text-muted">No incidents match the selected filters.</p> : (
+            {summary.incidents.length === 0 ? <EmptyState>No incidents match the selected filters.</EmptyState> : (
               <>
                 <section className="card enterprise-card p-4 mb-4">
                   <h2 className="h5">SLA Compliance by Current Priority</h2>
@@ -170,7 +178,7 @@ function IncidentTable({ title, rows }) {
     <section className="card enterprise-card p-4 mb-4">
       <h2 className="h5">{title}</h2>
       {rows.length === 0 ? <p className="text-muted mb-0">No matching incidents.</p> : (
-        <div className="table-responsive">
+        <div className="table-responsive" tabIndex={0} role="region" aria-label="SLA data">
           <table className="table table-hover align-middle mb-0" aria-label={title}>
             <thead><tr>
               <th scope="col">Incident</th><th scope="col">Current Priority</th><th scope="col">Assignee</th>

@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import DashboardCard from "../components/DashboardCard";
 import Navbar from "../components/Navbar";
+import { EmptyState, LoadingState, StatusToast } from "../components/Feedback";
 import api from "../services/api";
 
 const empty = { id: null, name: "", description: "" };
@@ -16,6 +17,7 @@ export default function DepartmentManagementPage() {
   const [memberFilter, setMemberFilter] = useState("");
   const [pending, setPending] = useState(false);
   const [error, setError] = useState("");
+  const [notice, setNotice] = useState("");
   const [revision, setRevision] = useState(0);
 
   useEffect(() => {
@@ -32,9 +34,11 @@ export default function DepartmentManagementPage() {
   async function save(action, conflictMessage, onSuccess) {
     setPending(true);
     setError("");
+    setNotice("");
     try {
       await action();
       onSuccess?.();
+      setNotice("Department change saved.");
       setRevision((value) => value + 1);
     } catch (requestError) {
       const code = requestError.response?.status;
@@ -70,7 +74,7 @@ export default function DepartmentManagementPage() {
   return (
     <>
       <Navbar />
-      <main className="container-fluid px-4 py-4">
+      <main id="workspace-content" tabIndex={-1} className="workspace-page">
         <div className="d-flex justify-content-between align-items-center mb-3">
           <h1 className="h3 fw-bold mb-0">Departments</h1>
           <button className="btn btn-outline-secondary" disabled={pending} onClick={() => {
@@ -79,13 +83,14 @@ export default function DepartmentManagementPage() {
           }}>Refresh</button>
         </div>
         {error && <div className="alert alert-danger" role="alert">{error}</div>}
-        {!data && !error && <p role="status">Loading departments...</p>}
+        {notice && <StatusToast onClose={() => setNotice("")}>{notice}</StatusToast>}
+        {!data && !error && <LoadingState skeleton>Loading departments…</LoadingState>}
         {data && <>
           <div className="row g-3">
-            <DashboardCard title="Departments" value={departments.length} icon="bi-building" color="#2563eb" />
-            <DashboardCard title="Active Departments" value={departments.filter((d) => d.isActive).length} icon="bi-check-circle" color="#059669" />
-            <DashboardCard title="Assigned Users" value={users.filter((u) => u.departmentId != null).length} icon="bi-people" color="#4f46e5" />
-            <DashboardCard title="Total Incidents" value={stats.reduce((sum, d) => sum + d.totalIncidents, 0)} icon="bi-ticket" color="#b45309" />
+            <DashboardCard title="Departments" value={departments.length} icon="bi-building" tone="info" />
+            <DashboardCard title="Active Departments" value={departments.filter((d) => d.isActive).length} icon="bi-check-circle" tone="positive" />
+            <DashboardCard title="Assigned Users" value={users.filter((u) => u.departmentId != null).length} icon="bi-people" tone="info" />
+            <DashboardCard title="Total Incidents" value={stats.reduce((sum, d) => sum + d.totalIncidents, 0)} icon="bi-ticket" tone="warning" />
           </div>
           <div className="row g-3 mb-4">
             <div className="col-lg-6">
@@ -136,8 +141,8 @@ export default function DepartmentManagementPage() {
                   <option value="">All statuses</option><option value="active">Active</option><option value="inactive">Inactive</option>
                 </select></div>
             </div>
-            {visible.length === 0 ? <p className="text-muted mb-0">No departments match the current filters.</p> :
-              <div className="table-responsive"><table className="table table-hover align-middle">
+            {visible.length === 0 ? <EmptyState>No departments match the current filters.</EmptyState> :
+              <div className="table-responsive" tabIndex={0} role="region" aria-label="Department data"><table className="table table-hover align-middle">
                 <thead><tr><th>Name</th><th>Description</th><th>Status</th><th>Actions</th></tr></thead>
                 <tbody>{visible.map((department) => <tr key={department.id}>
                   <th scope="row">{department.name}</th><td className="text-break">{department.description || "—"}</td>
@@ -173,7 +178,7 @@ export default function DepartmentManagementPage() {
           <section className="card enterprise-card p-3">
             <h2 className="h5">Performance and SLA</h2>
             <p className="text-muted small">Incidents use the department recorded at creation. User counts use current assignments.</p>
-            <div className="table-responsive"><table className="table table-hover align-middle">
+            <div className="table-responsive" tabIndex={0} role="region" aria-label="Department data"><table className="table table-hover align-middle">
               <thead><tr>{["Department", "Users", "Incidents", "Open", "Resolved", "Critical", "Resolution rate", "Avg. resolution", "SLA compliance"]
                 .map((label) => <th key={label} scope="col">{label}</th>)}</tr></thead>
               <tbody>{stats.map((row) => <tr key={row.departmentId ?? 0}>

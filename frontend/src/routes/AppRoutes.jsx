@@ -69,7 +69,7 @@ function AppRoutes() {
         <Route
           path="/users"
           element={
-            <ProtectedRoute>
+            <ProtectedRoute requiredRole="Admin">
               <UserManagementPage />
             </ProtectedRoute>
           }
