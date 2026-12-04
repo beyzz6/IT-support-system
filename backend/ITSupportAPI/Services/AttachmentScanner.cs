@@ -10,7 +10,7 @@ public sealed class AttachmentScanner(IHostEnvironment environment, IConfigurati
     public async Task ScanAsync(Stream file, CancellationToken cancellationToken)
     {
         var configuredPort = configuration["Attachments:ClamAvPort"];
-        if (string.IsNullOrWhiteSpace(configuredPort) && !environment.IsProduction()) return;
+        if (string.IsNullOrWhiteSpace(configuredPort) && !environment.IsProduction() && !environment.IsEnvironment("DockerDemo")) return;
         if (!int.TryParse(configuredPort, out var port) || port is < 1 or > 65535)
             throw new AttachmentScanUnavailableException();
 

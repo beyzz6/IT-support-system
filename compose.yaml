@@ -1,0 +1,100 @@
+name: it-support-demo
+
+x-api: &api-settings
+  image: it-support-api:demo
+  build:
+    context: ./backend/ITSupportAPI
+  environment:
+    ASPNETCORE_ENVIRONMENT: DockerDemo
+    Jwt__KeyFile: /run/secrets/jwt_key
+    Jwt__Issuer: it-support-demo
+    Jwt__Audience: it-support-demo
+    ConnectionStrings__DefaultConnectionFile: /run/secrets/sql_connection
+    Cors__AllowedOrigins__0: http://localhost:8080
+    Attachments__ClamAvPort: "3310"
+  secrets: [jwt_key, sql_connection]
+
+services:
+  sql:
+    image: mcr.microsoft.com/mssql/server:2022-latest
+    environment:
+      ACCEPT_EULA: ${ACCEPT_EULA:?Set ACCEPT_EULA=Y after reviewing the SQL Server license}
+      MSSQL_PID: Developer
+    entrypoint: [/bin/bash, -ec]
+    command: ['export MSSQL_SA_PASSWORD="$$(cat /run/secrets/sql_password)"; exec /opt/mssql/bin/sqlservr']
+    secrets: [sql_password]
+    volumes:
+      - sql-data:/var/opt/mssql
+    networks: [private]
+    healthcheck:
+      test: [CMD-SHELL, 'SQLCMDPASSWORD="$$(cat /run/secrets/sql_password)" /opt/mssql-tools18/bin/sqlcmd -S localhost -U sa -C -b -Q "SET NOCOUNT ON; SELECT 1" >/dev/null 2>&1']
+      interval: 5s
+      timeout: 5s
+      retries: 30
+      start_period: 25s
+
+  clamav:
+    image: clamav/clamav:1.4
+    environment:
+      CLAMAV_NO_MILTER: "true"
+    volumes:
+      - ./deploy/clamav/clamd.conf:/etc/clamav/clamd.conf:ro
+      - clam-signatures:/var/lib/clamav
+    networks: [private, updates]
+    healthcheck:
+      test: [CMD, clamdscan, --ping, "1"]
+      interval: 15s
+      timeout: 5s
+      retries: 20
+      start_period: 1m
+
+  migrate:
+    <<: *api-settings
+    command: [--operation=migrate]
+    healthcheck:
+      disable: true
+    depends_on:
+      sql:
+        condition: service_healthy
+    networks: [private]
+
+  api:
+    <<: *api-settings
+    network_mode: service:clamav
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+      clamav:
+        condition: service_healthy
+    volumes:
+      - attachments:/data/attachments
+
+  frontend:
+    image: it-support-frontend:demo
+    build:
+      context: .
+      dockerfile: frontend/Dockerfile
+    ports:
+      - 127.0.0.1:8080:8080
+    networks: [private]
+    depends_on:
+      api:
+        condition: service_healthy
+
+networks:
+  private:
+    internal: true
+  updates: {}
+
+volumes:
+  sql-data: {}
+  attachments: {}
+  clam-signatures: {}
+
+secrets:
+  sql_password:
+    file: ${SQL_PASSWORD_FILE:?Set SQL_PASSWORD_FILE}
+  sql_connection:
+    file: ${SQL_CONNECTION_FILE:?Set SQL_CONNECTION_FILE}
+  jwt_key:
+    file: ${JWT_KEY_FILE:?Set JWT_KEY_FILE}

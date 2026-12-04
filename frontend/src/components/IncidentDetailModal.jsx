@@ -3,7 +3,7 @@ import IncidentAttachments from "./IncidentAttachments";
 import AppDialog from "./AppDialog";
 import { LoadingState } from "./Feedback";
 import { SlaBadge, SlaDeadline, SlaDuration } from "./SlaStatus";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import api from "../services/api";
 
 function IncidentDetailModal({ incidentId, user, onClose, onRefresh }) {
@@ -20,19 +20,25 @@ function IncidentDetailModal({ incidentId, user, onClose, onRefresh }) {
   const [activeTab, setActiveTab] = useState("overview");
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
+  const detailsRequest = useRef(null);
 
   const fetchIncidentDetails = useCallback((showLoading = true) => {
+    detailsRequest.current?.abort();
+    const controller = new AbortController();
+    detailsRequest.current = controller;
     if (showLoading) setLoading(true);
-    api.get(`/Incident/${incidentId}`)
+    api.get(`/Incident/${incidentId}`, { signal: controller.signal })
       .then(res => {
+        if (controller.signal.aborted) return;
         setIncident(res.data);
-        setSelectedStatus(res.data.status);
-        if (res.data.assignedToId) {
-          setSelectedTechId(res.data.assignedToId.toString());
+        if (showLoading) {
+          setSelectedStatus(res.data.status);
+          setSelectedTechId(res.data.assignedToId?.toString() ?? "");
         }
         setLoading(false);
       })
       .catch(() => {
+        if (controller.signal.aborted) return;
         setError("Unable to load this incident.");
         setLoading(false);
       });
@@ -55,7 +61,10 @@ function IncidentDetailModal({ incidentId, user, onClose, onRefresh }) {
         .then(res => setTechnicians(res.data))
         .catch(() => setError("Unable to load the technician list."));
     }
-    return () => clearTimeout(request);
+    return () => {
+      clearTimeout(request);
+      detailsRequest.current?.abort();
+    };
   }, [incidentId, fetchIncidentDetails, fetchComments, user?.role]);
 
   const handleAssignTechnician = async () => {
@@ -105,7 +114,7 @@ function IncidentDetailModal({ incidentId, user, onClose, onRefresh }) {
       setNewComment("");
       setNotice("Comment posted.");
       fetchComments();
-      fetchIncidentDetails(); // update comments count & history
+      fetchIncidentDetails(false);
     } catch {
       setError("Unable to post the comment. Try again.");
     } finally {

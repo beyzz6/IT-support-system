@@ -21,6 +21,16 @@ public class ApiTests(SqlFixture fixture) : IClassFixture<SqlFixture>
     private static readonly HttpMethod Delete = HttpMethod.Delete;
 
     [Fact]
+    public async Task Health_endpoints_return_only_public_status()
+    {
+        foreach (var path in new[] { "/health/live", "/health/ready" })
+        {
+            var result = await Send(Get, path, HttpStatusCode.OK);
+            Assert.Equal("Healthy", System.Text.Encoding.UTF8.GetString(result));
+        }
+    }
+
+    [Fact]
     public async Task Test_host_requires_the_explicit_catalog_and_disables_workers()
     {
         Assert.DoesNotContain(fixture.App.Services.GetServices<IHostedService>(), worker =>
@@ -133,12 +143,30 @@ public class ApiTests(SqlFixture fixture) : IClassFixture<SqlFixture>
                 options.HttpMessageHandlerFactory = _ => fixture.App.Server.CreateHandler();
                 options.AccessTokenProvider = () => Task.FromResult<string?>(token);
             }).Build();
-        var revoked = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-        connection.On(NotificationHubEvent, () => revoked.TrySetResult());
+        var revokedOrDisconnected = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var subscribed = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        connection.On("NotificationsChanged", () => subscribed.TrySetResult());
+        connection.On(NotificationHubEvent, () => revokedOrDisconnected.TrySetResult());
+        connection.Closed += _ =>
+        {
+            revokedOrDisconnected.TrySetResult();
+            return Task.CompletedTask;
+        };
         await connection.StartAsync(timeout.Token);
+        await using var db = fixture.OpenDb();
+        var user = await db.Users.AsNoTracking().SingleAsync(user => user.Id == fixture.Ids["other"]);
+        var destination = ITSupportAPI.Hubs.NotificationUserIdProvider.Address(user.Id, user.SessionVersion);
+        var delivery = fixture.App.Services.GetRequiredService<NotificationDelivery>();
+        while (!subscribed.Task.IsCompleted)
+        {
+            timeout.Token.ThrowIfCancellationRequested();
+            await delivery.PublishAsync([destination]);
+            await Task.WhenAny(subscribed.Task, Task.Delay(75, timeout.Token));
+        }
         await Send(Post, "/api/Auth/revoke-sessions", HttpStatusCode.NoContent, token);
-        await revoked.Task.WaitAsync(timeout.Token);
         await Send(Get, "/api/Notifications", HttpStatusCode.Unauthorized, token);
+        // Long polling may be denied on its next request before it receives the best-effort invalidation message.
+        await revokedOrDisconnected.Task.WaitAsync(timeout.Token);
     }
 
     [Fact]

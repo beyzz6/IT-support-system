@@ -58,7 +58,7 @@ test("employee creates and uploads, technician comments and resolves, admin rece
     const resolved = technician.waitForResponse(response => response.ok() && response.url().endsWith("/status"));
     await technicianDetails.getByRole("button", { name: "Update", exact: true }).click();
     await resolved;
-    await expect(technicianDetails.getByText("Resolved", { exact: true }).first()).toBeVisible();
+    await expect(technicianDetails.locator(".badge-status")).toHaveText("Resolved");
     await technicianDetails.getByRole("button", { name: "Attachments", exact: true }).click();
     await expect(technicianDetails.getByRole("listitem").filter({ hasText: "browser-fixture.txt" })
       .getByRole("button", { name: "Download", exact: true })).toBeVisible();

@@ -4,7 +4,7 @@ import api from "./api";
 import { getSessionToken, setSessionToken } from "./session";
 
 const client = axios.create({ baseURL: api.defaults.baseURL });
-export const notificationHubUrl = new URL("/hubs/notifications", api.defaults.baseURL).href;
+export const notificationHubUrl = new URL("/hubs/notifications", new URL(api.defaults.baseURL, window.location.origin)).href;
 export const NotificationsContext = createContext(null);
 export const useNotifications = () => useContext(NotificationsContext);
 

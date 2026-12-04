@@ -11,6 +11,8 @@ using ITSupportAPI.Hubs;
 using ITSupportAPI.Services;
 using Microsoft.AspNetCore.SignalR;
 using Microsoft.AspNetCore.RateLimiting;
+using Microsoft.AspNetCore.HttpOverrides;
+using Microsoft.AspNetCore.Diagnostics.HealthChecks;
 var builder = WebApplication.CreateBuilder(args);
 string[] frontendOrigins = builder.Configuration.GetSection("Cors:AllowedOrigins").Get<string[]>() ??
     (builder.Environment.IsProduction() ? [] : ["http://localhost:5173"]);
@@ -21,10 +23,18 @@ if (!testing && (testConnection is not null || Environment.GetEnvironmentVariabl
     throw new InvalidOperationException("The isolated SQL connection is only accepted in the Testing environment.");
 var isolation = testing ? TestIsolation.Parse(testConnection) : null;
 var jwt = JwtSettings.Load(builder.Environment, builder.Configuration);
+var proxy = DeploymentConfiguration.Proxy(builder.Configuration, builder.Environment);
+var connection = DeploymentConfiguration.Connection(builder.Configuration, builder.Environment, isolation?.ConnectionString);
+var operation = builder.Configuration["operation"];
 if (builder.Environment.IsProduction() && (frontendOrigins.Length == 0 ||
     frontendOrigins.Any(origin => !Uri.TryCreate(origin, UriKind.Absolute, out var uri) ||
         uri.Scheme != Uri.UriSchemeHttps || uri.GetLeftPart(UriPartial.Authority) != origin)))
     throw new InvalidOperationException("Production requires explicit HTTPS frontend origins.");
+if ((builder.Environment.IsProduction() || builder.Environment.IsEnvironment("DockerDemo")) &&
+    (string.IsNullOrWhiteSpace(builder.Configuration["Attachments:StoragePath"]) ||
+     !int.TryParse(builder.Configuration["Attachments:ClamAvPort"], out var scannerPort) ||
+     scannerPort is < 1 or > 65535))
+    throw new InvalidOperationException("Deployment requires explicit attachment storage and a local scanner port.");
 if (isolation is not null)
 {
     await isolation.VerifyCatalogAsync();
@@ -35,6 +45,7 @@ if (isolation is not null)
 builder.Logging.AddFilter("Microsoft.AspNetCore.Hosting.Diagnostics", LogLevel.Warning);
 builder.Logging.AddFilter("Microsoft.AspNetCore.Http.Connections", LogLevel.Warning);
 builder.Services.AddSignalR();
+builder.Services.AddHealthChecks().AddCheck<DeploymentReadiness>("deployment", tags: ["ready"], timeout: TimeSpan.FromSeconds(5));
 builder.Services.AddSingleton(TimeProvider.System);
 builder.Services.AddSingleton(jwt);
 builder.Services.AddSingleton<IUserIdProvider, NotificationUserIdProvider>();
@@ -87,7 +98,7 @@ builder.Services.AddCors(options =>
 // SQL Server
 builder.Services.AddDbContext<ApplicationDbContext>(options =>
     options.UseSqlServer(
-        isolation?.ConnectionString ?? builder.Configuration.GetConnectionString("DefaultConnection")));
+        connection));
 
 // Controller'lar
 builder.Services.AddControllers()
@@ -187,6 +198,30 @@ builder.Services.AddSwaggerGen(options =>
 });
 
 var app = builder.Build();
+if (operation is not null)
+{
+    try { await DeploymentOperations.RunAsync(app, operation, connection); }
+    catch (Exception)
+    {
+        Console.Error.WriteLine("Deployment operation failed. Verify the configured database, operation and provisioning secrets.");
+        Environment.ExitCode = 1;
+    }
+    return;
+}
+
+if (proxy is not null)
+{
+    var forwarded = new ForwardedHeadersOptions
+    {
+        ForwardedHeaders = ForwardedHeaders.XForwardedFor | ForwardedHeaders.XForwardedProto,
+        ForwardLimit = 1,
+        RequireHeaderSymmetry = true,
+    };
+    forwarded.KnownNetworks.Clear();
+    forwarded.KnownProxies.Clear();
+    forwarded.KnownProxies.Add(proxy);
+    app.UseForwardedHeaders(forwarded);
+}
 
 if (app.Environment.IsProduction()) app.UseHsts();
 
@@ -215,12 +250,13 @@ if (app.Environment.IsDevelopment())
     app.UseSwaggerUI();
 }
 
-if (!testing) app.UseHttpsRedirection();
+if (!testing && !app.Environment.IsEnvironment("DockerDemo"))
+    app.UseWhen(context => !context.Request.Path.StartsWithSegments("/health"), branch => branch.UseHttpsRedirection());
 if (app.Environment.IsProduction())
 {
     app.Use(async (context, next) =>
     {
-        if (!context.Request.IsHttps)
+        if (!context.Request.IsHttps && !context.Request.Path.StartsWithSegments("/health"))
         {
             context.Response.StatusCode = StatusCodes.Status400BadRequest;
             return;
@@ -245,6 +281,8 @@ app.UseAuthorization();
 app.UseRateLimiter();
 
 app.MapControllers();
+app.MapHealthChecks("/health/live", new HealthCheckOptions { Predicate = _ => false });
+app.MapHealthChecks("/health/ready", new HealthCheckOptions { Predicate = check => check.Tags.Contains("ready") });
 app.MapHub<NotificationHub>(NotificationHub.Path, options => options.CloseOnAuthenticationExpiration = true);
 
 app.Run();

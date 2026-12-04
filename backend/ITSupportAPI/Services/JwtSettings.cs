@@ -12,7 +12,7 @@ public sealed record JwtSettings(string Issuer, string Audience, SymmetricSecuri
         if (environment.IsEnvironment(Data.TestIsolation.EnvironmentName))
             return Create("it-support-tests", "it-support-tests", Environment.GetEnvironmentVariable("IT_SUPPORT_TEST_JWT"));
 
-        var key = Environment.GetEnvironmentVariable("Jwt__Key");
+        var key = DeploymentConfiguration.ReadSecret(config["Jwt:KeyFile"]) ?? Environment.GetEnvironmentVariable("Jwt__Key");
         if (key is null && environment.IsDevelopment())
             key = new ConfigurationBuilder().AddUserSecrets<Program>(optional: true).Build()["Jwt:Key"];
 

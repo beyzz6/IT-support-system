@@ -34,3 +34,5 @@ frontend/playwright-report/
 Thumbs.db
 backend/ITSupportAPI/appsettings.json
 **/.attachment-storage/
+.secrets/
+*.bak

@@ -27,6 +27,14 @@ public sealed class AttachmentStorage
             throw new InvalidOperationException("Attachment storage must be outside the application and web root.");
     }
 
+    internal void VerifyWritable()
+    {
+        CheckDirectory();
+        Directory.CreateDirectory(root);
+        using var probe = new FileStream(GetPath(Guid.NewGuid().ToString("N")), FileMode.CreateNew, FileAccess.Write,
+            FileShare.None, 4096, FileOptions.DeleteOnClose);
+    }
+
     public async Task<(TicketAttachment Attachment, FileStream Lease)> StageAsync(IFormFile upload, CancellationToken cancellationToken)
     {
         if (upload.Length <= 0 || upload.Length > AttachmentService.MaxFileSize)
