@@ -1,11 +1,11 @@
-FROM mcr.microsoft.com/dotnet/sdk:8.0-noble AS build
+FROM mcr.microsoft.com/dotnet/sdk:10.0-noble AS build
 WORKDIR /src
 COPY ITSupportAPI.csproj .
 RUN dotnet restore ITSupportAPI.csproj
 COPY . .
 RUN dotnet publish ITSupportAPI.csproj -c Release --no-restore -o /out /p:UseAppHost=false
 
-FROM mcr.microsoft.com/dotnet/aspnet:8.0-noble
+FROM mcr.microsoft.com/dotnet/aspnet:10.0-noble
 RUN apt-get update && apt-get install -y --no-install-recommends curl fontconfig fonts-liberation \
     && rm -rf /var/lib/apt/lists/* \
     && install -d -o app -g app /data/attachments

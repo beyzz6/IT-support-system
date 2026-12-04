@@ -38,7 +38,7 @@ The API itself does not migrate at startup. The migration command can be rerun. 
 
 ## Production and rollback
 
-Microsoft ended .NET 8 support on November 10, 2026. The .NET 8 image is for local integration and CI. Before publishing or exposing a production service, upgrade to a supported .NET line and revalidate the release. [Microsoft .NET support lifecycle](https://dotnet.microsoft.com/en-us/download/dotnet/8.0)
+The backend targets .NET 10 LTS. For local EF tooling, run `dotnet tool restore` from the repository root and use `dotnet tool run dotnet-ef`. The manifest matches the application's EF Core patch. Use a current .NET 10 SDK. [Microsoft .NET support lifecycle](https://dotnet.microsoft.com/en-us/platform/support/policy)
 
 Prepare separate secret files and use `docker compose --env-file /private/production.env -f compose.production.yaml`. Supply `API_IMAGE` and `FRONTEND_IMAGE` as tested digests. Set `PUBLIC_ORIGIN` to the exact HTTPS origin and configure issuer and audience. Set the server certificate and private-key paths through `TLS_CERTIFICATE_FILE` and `TLS_KEY_FILE`; the Nginx UID needs read access. For external SQL, install the issuing CA in the API and migration image trust stores as needed. Use `Encrypt=True;TrustServerCertificate=False`, a certificate matching the SQL hostname, and separate runtime and migration secret files. The demo catalog and original Windows catalog are excluded by deployment procedures, and the latter is rejected by startup checks.
 

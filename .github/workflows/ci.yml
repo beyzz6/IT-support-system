@@ -17,13 +17,14 @@ jobs:
           persist-credentials: false
       - uses: actions/setup-dotnet@67a3573c9a986a3f9c594539f4ab511d57bb3ce9 # v4.3.1
         with:
-          dotnet-version: 8.0.x
+          dotnet-version: 10.0.x
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: 24.x
       - name: Restore and install locked npm packages
         run: |
           dotnet restore ITSupportSystem.sln -p:NuGetAuditMode=all
+          dotnet tool restore
           npm ci
           npm --prefix frontend ci
       - name: Backend Release and frontend lint
@@ -67,4 +68,9 @@ jobs:
           npm audit
           npm --prefix frontend audit
       - name: Container build and private deployment smoke
-        run: bash scripts/smoke-compose.sh
+        run: |
+          if ! command -v pdftotext >/dev/null; then
+            sudo apt-get update
+            sudo apt-get install -y --no-install-recommends poppler-utils
+          fi
+          bash scripts/smoke-compose.sh

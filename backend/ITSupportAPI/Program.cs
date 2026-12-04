@@ -217,7 +217,7 @@ if (proxy is not null)
         ForwardLimit = 1,
         RequireHeaderSymmetry = true,
     };
-    forwarded.KnownNetworks.Clear();
+    forwarded.KnownIPNetworks.Clear();
     forwarded.KnownProxies.Clear();
     forwarded.KnownProxies.Add(proxy);
     app.UseForwardedHeaders(forwarded);

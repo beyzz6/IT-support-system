@@ -262,7 +262,7 @@ public class ApiTests(SqlFixture fixture) : IClassFixture<SqlFixture>
     [Fact]
     public async Task Cleanup_worker_waits_for_its_period_and_then_removes_only_an_orphan()
     {
-        var clock = new FakeTimeProvider(DateTimeOffset.UtcNow);
+        var clock = new CleanupClock(DateTimeOffset.UtcNow);
         var services = new ServiceCollection();
         services.AddSingleton<TimeProvider>(clock);
         services.AddSingleton(fixture.App.Services.GetRequiredService<AttachmentStorage>());
@@ -277,12 +277,25 @@ public class ApiTests(SqlFixture fixture) : IClassFixture<SqlFixture>
         await File.WriteAllTextAsync(orphan, "isolated orphan");
         File.SetLastWriteTimeUtc(orphan, clock.GetUtcNow().UtcDateTime.AddHours(-2));
         await worker.StartAsync(default);
+        await clock.TimerCreated.Task.WaitAsync(TimeSpan.FromSeconds(10));
         clock.Advance(TimeSpan.FromMinutes(29));
         Assert.True(File.Exists(orphan));
         clock.Advance(TimeSpan.FromMinutes(1));
         using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(10));
         while (File.Exists(orphan)) await Task.Delay(30, timeout.Token);
         await worker.StopAsync(default);
+    }
+
+    private sealed class CleanupClock(DateTimeOffset start) : FakeTimeProvider(start)
+    {
+        public TaskCompletionSource TimerCreated { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        public override ITimer CreateTimer(TimerCallback callback, object? state, TimeSpan dueTime, TimeSpan period)
+        {
+            var timer = base.CreateTimer(callback, state, dueTime, period);
+            TimerCreated.TrySetResult();
+            return timer;
+        }
     }
 
     private const string NotificationHubEvent = "SessionInvalidated";
