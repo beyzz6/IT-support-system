@@ -61,7 +61,9 @@ jobs:
       - name: Dependency security
         run: |
           dotnet list ITSupportSystem.sln package --vulnerable --include-transitive --format json > "$RUNNER_TEMP/nuget-audit.json"
-          jq -e '[.projects[].frameworks[] | ((.topLevelPackages // []) + (.transitivePackages // []))[] | .vulnerabilities[]?] | length == 0' "$RUNNER_TEMP/nuget-audit.json"
+          jq -e '(.projects | type == "array" and length > 0) and
+            ([.projects[] | (.frameworks // [])[] | ((.topLevelPackages // []) + (.transitivePackages // []))[] | (.vulnerabilities // [])[]] | length == 0) and
+            ([.. | objects | .problems? // empty | .[]] | length == 0)' "$RUNNER_TEMP/nuget-audit.json"
           npm audit
           npm --prefix frontend audit
       - name: Container build and private deployment smoke
