@@ -122,9 +122,9 @@ public sealed class DepartmentController(ApplicationDbContext db) : ControllerBa
 
     private async Task<IActionResult> SaveDetails(Department department, DepartmentDetails input, CancellationToken ct)
     {
-        var name = input.Name?.Trim();
+        var name = Department.ValidateName(input.Name);
         var description = input.Description?.Trim();
-        if (string.IsNullOrEmpty(name) || name.Length > 100 || name.Any(char.IsControl))
+        if (name is null)
             return BadRequest(new { message = "Enter a department name of 1 to 100 characters." });
         if (description?.Length > 500)
             return BadRequest(new { message = "Description cannot exceed 500 characters." });

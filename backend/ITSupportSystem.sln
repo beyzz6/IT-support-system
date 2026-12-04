@@ -5,6 +5,12 @@ VisualStudioVersion = 17.0.31903.59
 MinimumVisualStudioVersion = 10.0.40219.1
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "ITSupportAPI", "ITSupportAPI\ITSupportAPI.csproj", "{982EF12E-58E9-405C-BC83-F32BF3A16495}"
 EndProject
+Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "tests", "tests", "{9464C962-7D6A-4D16-BCF5-45396E463C1D}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "ITSupportAPI.UnitTests", "tests\ITSupportAPI.UnitTests\ITSupportAPI.UnitTests.csproj", "{3701B628-15F2-4E87-8AAE-1AC337F46CF2}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "ITSupportAPI.IntegrationTests", "tests\ITSupportAPI.IntegrationTests\ITSupportAPI.IntegrationTests.csproj", "{F84A2D2E-19CC-4C70-9F7A-C56AFFCF6C92}"
+EndProject
 Global
 	GlobalSection(SolutionConfigurationPlatforms) = preSolution
 		Debug|Any CPU = Debug|Any CPU
@@ -18,5 +24,17 @@ Global
 		{982EF12E-58E9-405C-BC83-F32BF3A16495}.Debug|Any CPU.Build.0 = Debug|Any CPU
 		{982EF12E-58E9-405C-BC83-F32BF3A16495}.Release|Any CPU.ActiveCfg = Release|Any CPU
 		{982EF12E-58E9-405C-BC83-F32BF3A16495}.Release|Any CPU.Build.0 = Release|Any CPU
+		{3701B628-15F2-4E87-8AAE-1AC337F46CF2}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{3701B628-15F2-4E87-8AAE-1AC337F46CF2}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{3701B628-15F2-4E87-8AAE-1AC337F46CF2}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{3701B628-15F2-4E87-8AAE-1AC337F46CF2}.Release|Any CPU.Build.0 = Release|Any CPU
+		{F84A2D2E-19CC-4C70-9F7A-C56AFFCF6C92}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{F84A2D2E-19CC-4C70-9F7A-C56AFFCF6C92}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{F84A2D2E-19CC-4C70-9F7A-C56AFFCF6C92}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{F84A2D2E-19CC-4C70-9F7A-C56AFFCF6C92}.Release|Any CPU.Build.0 = Release|Any CPU
+	EndGlobalSection
+	GlobalSection(NestedProjects) = preSolution
+		{3701B628-15F2-4E87-8AAE-1AC337F46CF2} = {9464C962-7D6A-4D16-BCF5-45396E463C1D}
+		{F84A2D2E-19CC-4C70-9F7A-C56AFFCF6C92} = {9464C962-7D6A-4D16-BCF5-45396E463C1D}
 	EndGlobalSection
 EndGlobal

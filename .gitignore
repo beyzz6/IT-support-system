@@ -7,6 +7,9 @@ dist/
 # .NET / ASP.NET Core
 **/bin/
 **/obj/
+**/TestResults/
+frontend/test-results/
+frontend/playwright-report/
 .vs/
 *.user
 *.suo
