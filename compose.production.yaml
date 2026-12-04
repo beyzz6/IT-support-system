@@ -62,12 +62,14 @@ services:
     networks:
       private:
         ipv4_address: 172.31.234.2
+      ingress: {}
     depends_on:
       api:
         condition: service_healthy
     restart: unless-stopped
 
 networks:
+  ingress: {}
   private:
     internal: true
     ipam:

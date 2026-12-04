@@ -76,7 +76,7 @@ services:
       dockerfile: frontend/Dockerfile
     ports:
       - 127.0.0.1:8080:8080
-    networks: [private]
+    networks: [private, ingress]
     depends_on:
       api:
         condition: service_healthy
@@ -84,6 +84,7 @@ services:
 networks:
   private:
     internal: true
+  ingress: {}
   updates: {}
 
 volumes:

@@ -9,7 +9,7 @@ export JWT_KEY_FILE="$scratch/jwt"
 export SQL_PASSWORD_FILE="$scratch/sa"
 export SQL_CONNECTION_FILE="$scratch/connection"
 export COMPOSE_PROJECT_NAME="itsupport-smoke-$(openssl rand -hex 6)"
-url=http://localhost:8080
+url=http://127.0.0.1:8080
 sql_password="Aa1!$(openssl rand -hex 24)"
 account_password="Bb2!$(openssl rand -hex 24)"
 if [[ "${GITHUB_ACTIONS:-}" == true ]]; then
@@ -20,7 +20,8 @@ printf '%s' "$sql_password" > "$SQL_PASSWORD_FILE"
 printf 'Server=sql;Database=ITSupport_Docker;User ID=sa;Password=%s;Encrypt=True;TrustServerCertificate=True' "$sql_password" > "$SQL_CONNECTION_FILE"
 printf '%s' "$account_password" > "$scratch/admin"
 chmod 444 "$JWT_KEY_FILE" "$SQL_PASSWORD_FILE" "$SQL_CONNECTION_FILE" "$scratch/admin"
-trap 'docker compose stop >/dev/null 2>&1 || true' EXIT
+phase='Compose startup'
+trap 'result=$?; if (( result != 0 )); then printf "Compose smoke failed during %s.\n" "$phase" >&2; fi; docker compose stop >/dev/null 2>&1 || true' EXIT
 
 docker compose config --quiet
 docker compose up --build --wait --wait-timeout 420
@@ -53,10 +54,12 @@ expect_status() {
   if [[ "$status" != "$expected" ]]; then printf 'Expected status %s, received %s.\n' "$expected" "$status" >&2; exit 1; fi
 }
 
+phase='HTTP ingress and health'
 api "$url/health/live" | grep -qx Healthy
 api "$url/health/ready" | grep -qx Healthy
 api "$url/incidents" | grep -q 'id="root"'
 
+phase='accounts, ticket access and SignalR negotiation'
 admin="$(login admin@example.invalid)"
 employee_id="$(register employee@example.invalid | jq -er '.user.id')"
 technician_id="$(register tech@example.invalid | jq -er '.user.id')"
@@ -76,6 +79,7 @@ api -X PUT -H "Authorization: Bearer $admin" -H 'Content-Type: application/json'
   --data "{\"technicianId\":$technician_id}" "$url/api/Incident/$ticket/assign" >/dev/null
 api -X POST -H "Authorization: Bearer $technician" "$url/hubs/notifications/negotiate?negotiateVersion=1" | jq -e '.connectionToken' >/dev/null
 
+phase='ClamAV upload checks'
 printf 'Synthetic clean attachment' > "$scratch/clean.txt"
 file_id="$(api -H "Authorization: Bearer $employee" -F "file=@$scratch/clean.txt;type=text/plain" \
   "$url/api/Incident/$ticket/attachments" | jq -er '.id')"
@@ -105,12 +109,14 @@ SMOKE_TOKEN="$employee" SMOKE_TICKET="$ticket" docker compose run --rm --no-deps
   '
 api -H "Authorization: Bearer $employee" "$url/api/Incident/$ticket/attachments" | jq -e 'length == 1' >/dev/null
 
+phase='report export'
 for format in excel pdf; do
   api -H "Authorization: Bearer $admin" "$url/api/Reports/export/$format?type=incidents" -o "$scratch/report.$format"
 done
 head -c 2 "$scratch/report.excel" | grep -qx PK
 head -c 5 "$scratch/report.pdf" | grep -qx '%PDF-'
 
+phase='restart and persistence'
 docker compose restart sql api >/dev/null
 ready=false
 for _ in {1..40}; do
