@@ -75,9 +75,8 @@ ticket="$(api -H "Authorization: Bearer $employee" -H 'Content-Type: application
   "$url/api/Incident" | jq -er '.id')"
 [[ "$ticket" =~ ^[0-9]+$ ]]
 expect_status 403 -H "Authorization: Bearer $technician" "$url/api/Incident/$ticket"
-api -X PUT -H "Authorization: Bearer $admin" -H 'Content-Type: application/json' \
-  --data "{\"technicianId\":$technician_id}" "$url/api/Incident/$ticket/assign" >/dev/null
-api -X POST -H "Authorization: Bearer $technician" "$url/hubs/notifications/negotiate?negotiateVersion=1" | jq -e '.connectionToken' >/dev/null
+SMOKE_URL="$url" SMOKE_ADMIN="$admin" SMOKE_RECIPIENT="$employee" SMOKE_TICKET="$ticket" \
+  SMOKE_TECHNICIAN="$technician_id" node scripts/check-notification-websocket.mjs
 
 phase='ClamAV upload checks'
 printf 'Synthetic clean attachment' > "$scratch/clean.txt"
@@ -110,11 +109,21 @@ SMOKE_TOKEN="$employee" SMOKE_TICKET="$ticket" docker compose run --rm --no-deps
 api -H "Authorization: Bearer $employee" "$url/api/Incident/$ticket/attachments" | jq -e 'length == 1' >/dev/null
 
 phase='report export'
+docker compose exec -T api /bin/sh -ec \
+  'test "$(find /data/attachments/.attachment-storage -type f | wc -l)" -eq 1'
+docker compose exec -T sql /bin/bash -ec '
+  export SQLCMDPASSWORD="$(cat /run/secrets/sql_password)"
+  exec /opt/mssql-tools18/bin/sqlcmd -S localhost -U sa -C -b -d ITSupport_Docker -Q "$1"
+' -- "IF (SELECT COUNT(*) FROM TicketHistories WHERE TicketId = $ticket AND Action LIKE N'Attachment uploaded:%') <> 1
+       OR (SELECT COUNT(*) FROM TicketAttachments WHERE TicketId = $ticket) <> 1
+       THROW 50001, 'Unexpected rejected-upload persistence.', 1;"
 for format in excel pdf; do
   api -H "Authorization: Bearer $admin" "$url/api/Reports/export/$format?type=incidents" -o "$scratch/report.$format"
 done
 head -c 2 "$scratch/report.excel" | grep -qx PK
 head -c 5 "$scratch/report.pdf" | grep -qx '%PDF-'
+pdftotext -enc UTF-8 "$scratch/report.pdf" "$scratch/report.txt"
+grep -Fq 'İstanbul bağlantı sorunu' "$scratch/report.txt"
 
 phase='restart and persistence'
 docker compose restart sql api >/dev/null

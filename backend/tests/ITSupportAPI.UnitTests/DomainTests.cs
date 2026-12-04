@@ -34,6 +34,20 @@ public class DomainTests
     }
 
     [Fact]
+    public void Sla_report_rate_excludes_open_and_unmeasurable_incidents()
+    {
+        var met = new Ticket { CreatedAt = Start, SlaTargetHours = 4, Status = "New" };
+        met.ChangeStatus("Resolved", Start.AddHours(4));
+        var missed = new Ticket { CreatedAt = Start, SlaTargetHours = 4, Status = "New" };
+        missed.ChangeStatus("Resolved", Start.AddHours(4).AddTicks(1));
+        var open = new Ticket { CreatedAt = Start, SlaTargetHours = 4, Status = "New" };
+        var unknown = new Ticket { CreatedAt = Start, SlaTargetHours = 4, Status = "Closed" };
+
+        Assert.Equal(50, SlaService.ComplianceRate([met, missed, open, unknown], Start.AddHours(12)));
+        Assert.Null(SlaService.ComplianceRate([open, unknown], Start.AddHours(12)));
+    }
+
+    [Fact]
     public void Reopening_clears_resolution_and_preserves_assigned_sla()
     {
         var ticket = new Ticket { CreatedAt = Start, Status = "New", SlaTargetHours = 4, Priority = "P1 - Critical" };
