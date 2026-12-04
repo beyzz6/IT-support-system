@@ -2,7 +2,8 @@ using ITSupportAPI.Data;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.IdentityModel.Tokens;
-using System.Text;
+using System.Threading.RateLimiting;
+using Microsoft.AspNetCore.WebUtilities;
 using Microsoft.OpenApi.Models;
 using System.Text.Json.Serialization;
 using System.Security.Claims;
@@ -11,24 +12,48 @@ using ITSupportAPI.Services;
 using Microsoft.AspNetCore.SignalR;
 using Microsoft.AspNetCore.RateLimiting;
 var builder = WebApplication.CreateBuilder(args);
-const string frontendOrigin = "http://localhost:5173";
+string[] frontendOrigins = builder.Configuration.GetSection("Cors:AllowedOrigins").Get<string[]>() ??
+    (builder.Environment.IsProduction() ? [] : ["http://localhost:5173"]);
+var testConnection = Environment.GetEnvironmentVariable(TestIsolation.ConnectionVariable);
+var testing = builder.Environment.IsEnvironment(TestIsolation.EnvironmentName);
+if (!testing && (testConnection is not null || Environment.GetEnvironmentVariable("IT_SUPPORT_TEST_JWT") is not null ||
+    Environment.GetEnvironmentVariable("IT_SUPPORT_TEST_RUN") is not null))
+    throw new InvalidOperationException("The isolated SQL connection is only accepted in the Testing environment.");
+var isolation = testing ? TestIsolation.Parse(testConnection) : null;
+var jwt = JwtSettings.Load(builder.Environment, builder.Configuration);
+if (builder.Environment.IsProduction() && (frontendOrigins.Length == 0 ||
+    frontendOrigins.Any(origin => !Uri.TryCreate(origin, UriKind.Absolute, out var uri) ||
+        uri.Scheme != Uri.UriSchemeHttps || uri.GetLeftPart(UriPartial.Authority) != origin)))
+    throw new InvalidOperationException("Production requires explicit HTTPS frontend origins.");
+if (isolation is not null)
+{
+    await isolation.VerifyCatalogAsync();
+    isolation.PrepareStorage(builder.Environment.ContentRootPath, builder.Configuration["Attachments:StoragePath"]);
+    builder.Configuration["Attachments:StoragePath"] = isolation.StoragePath;
+}
 
 builder.Logging.AddFilter("Microsoft.AspNetCore.Hosting.Diagnostics", LogLevel.Warning);
 builder.Logging.AddFilter("Microsoft.AspNetCore.Http.Connections", LogLevel.Warning);
 builder.Services.AddSignalR();
+builder.Services.AddSingleton(jwt);
 builder.Services.AddSingleton<IUserIdProvider, NotificationUserIdProvider>();
 builder.Services.AddSingleton<NotificationDelivery>();
 builder.Services.AddScoped<NotificationService>();
-builder.Services.AddHostedService<SlaNotificationWorker>();
 builder.Services.AddSingleton<AttachmentStorage>();
 builder.Services.AddScoped<AttachmentService>();
-builder.Services.AddHostedService<AttachmentCleanupWorker>();
+if (!testing)
+{
+    builder.Services.AddHostedService<SlaNotificationWorker>();
+    builder.Services.AddHostedService<AttachmentCleanupWorker>();
+}
 builder.Services.AddScoped<ReportService>();
 builder.Services.AddSingleton<ExcelReportService>();
 builder.Services.AddSingleton<PdfReportService>();
 builder.Services.AddRateLimiter(options =>
 {
     options.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
+    options.AddPolicy("auth-login", context => AuthLimit(context, 12));
+    options.AddPolicy("auth-register", context => AuthLimit(context, 5));
     options.AddConcurrencyLimiter("reports", limiter =>
     {
         limiter.PermitLimit = 2;
@@ -46,7 +71,7 @@ builder.Services.AddCors(options =>
     options.AddPolicy("AllowReactApp", policy =>
     {
         policy
-            .WithOrigins(frontendOrigin)
+            .WithOrigins(frontendOrigins)
             .AllowAnyHeader()
             .AllowAnyMethod();
     });
@@ -55,7 +80,7 @@ builder.Services.AddCors(options =>
 // SQL Server
 builder.Services.AddDbContext<ApplicationDbContext>(options =>
     options.UseSqlServer(
-        builder.Configuration.GetConnectionString("DefaultConnection")));
+        isolation?.ConnectionString ?? builder.Configuration.GetConnectionString("DefaultConnection")));
 
 // Controller'lar
 builder.Services.AddControllers()
@@ -76,14 +101,10 @@ builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
             ValidateLifetime = true,
             ValidateIssuerSigningKey = true,
 
-            ValidIssuer = builder.Configuration["Jwt:Issuer"],
-            ValidAudience = builder.Configuration["Jwt:Audience"],
-
-            IssuerSigningKey = new SymmetricSecurityKey(
-                Encoding.UTF8.GetBytes(
-                    builder.Configuration["Jwt:Key"]!
-                )
-            ),
+            ValidIssuer = jwt.Issuer,
+            ValidAudience = jwt.Audience,
+            IssuerSigningKey = jwt.SigningKey,
+            ValidAlgorithms = [SecurityAlgorithms.HmacSha256],
 
             ClockSkew = TimeSpan.Zero
         };
@@ -95,10 +116,9 @@ builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
             OnMessageReceived = context =>
             {
                 if (context.HttpContext.WebSockets.IsWebSocketRequest &&
-                    context.HttpContext.Request.Path == NotificationHub.Path &&
-                    context.Request.Query.TryGetValue("access_token", out var token))
+                    context.HttpContext.Items.TryGetValue(JwtSettings.WebSocketToken, out var token))
                 {
-                    context.Token = token.ToString();
+                    context.Token = token as string;
                 }
                 return Task.CompletedTask;
             },
@@ -107,19 +127,20 @@ builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
                 var userIdClaim = context.Principal?.FindFirst(ClaimTypes.NameIdentifier)?.Value;
                 var tokenRole = context.Principal?.FindFirst(ClaimTypes.Role)?.Value;
 
-                if (!int.TryParse(userIdClaim, out var userId) || string.IsNullOrEmpty(tokenRole))
+                if (!int.TryParse(userIdClaim, out var userId) || string.IsNullOrEmpty(tokenRole) ||
+                    !Guid.TryParseExact(context.Principal?.FindFirstValue(JwtSettings.SessionClaim), "N", out var version))
                 {
                     context.Fail("Invalid session claims.");
                     return;
                 }
 
                 var db = context.HttpContext.RequestServices.GetRequiredService<ApplicationDbContext>();
-                var currentRole = await db.Users
+                var current = await db.Users
                     .Where(user => user.Id == userId)
-                    .Select(user => user.Role)
+                    .Select(user => new { user.Role, user.SessionVersion })
                     .SingleOrDefaultAsync(context.HttpContext.RequestAborted);
 
-                if (currentRole != tokenRole)
+                if (current is null || current.Role != tokenRole || current.SessionVersion != version)
                 {
                     context.Fail("The user or role has changed.");
                 }
@@ -160,6 +181,26 @@ builder.Services.AddSwaggerGen(options =>
 
 var app = builder.Build();
 
+if (app.Environment.IsProduction()) app.UseHsts();
+
+app.Use(async (context, next) =>
+{
+    if (context.Request.Path.StartsWithSegments(NotificationHub.Path) &&
+        context.Request.Query.TryGetValue("access_token", out var token))
+    {
+        if (context.Request.Path == NotificationHub.Path && token.Count == 1)
+            context.Items[JwtSettings.WebSocketToken] = token[0];
+        context.Request.QueryString = QueryString.Create(QueryHelpers.ParseQuery(context.Request.QueryString.Value)
+            .Where(item => !item.Key.Equals("access_token", StringComparison.OrdinalIgnoreCase)));
+    }
+    context.Response.Headers.XContentTypeOptions = "nosniff";
+    context.Response.Headers.XFrameOptions = "DENY";
+    context.Response.Headers["Referrer-Policy"] = "no-referrer";
+    context.Response.Headers["Permissions-Policy"] = "camera=(), microphone=(), geolocation=()";
+    if (context.Request.Path.StartsWithSegments("/api")) context.Response.Headers.CacheControl = "no-store";
+    await next(context);
+});
+
 // Swagger
 if (app.Environment.IsDevelopment())
 {
@@ -167,11 +208,25 @@ if (app.Environment.IsDevelopment())
     app.UseSwaggerUI();
 }
 
-app.UseHttpsRedirection();
+if (!testing) app.UseHttpsRedirection();
+if (app.Environment.IsProduction())
+{
+    app.Use(async (context, next) =>
+    {
+        if (!context.Request.IsHttps)
+        {
+            context.Response.StatusCode = StatusCodes.Status400BadRequest;
+            return;
+        }
+        await next(context);
+    });
+}
 
 // CORS
 app.UseCors("AllowReactApp");
-app.UseWebSockets(new WebSocketOptions { AllowedOrigins = { frontendOrigin } });
+var webSockets = new WebSocketOptions();
+foreach (var origin in frontendOrigins) webSockets.AllowedOrigins.Add(origin);
+app.UseWebSockets(webSockets);
 
 app.UseExceptionHandler(errorApp => errorApp.Run(context =>
     Results.Problem(statusCode: StatusCodes.Status500InternalServerError).ExecuteAsync(context)));
@@ -186,3 +241,10 @@ app.MapControllers();
 app.MapHub<NotificationHub>(NotificationHub.Path, options => options.CloseOnAuthenticationExpiration = true);
 
 app.Run();
+
+static RateLimitPartition<string> AuthLimit(HttpContext context, int limit) =>
+    RateLimitPartition.GetFixedWindowLimiter(
+        context.Connection.RemoteIpAddress?.MapToIPv6().ToString() ?? "unknown",
+        _ => new FixedWindowRateLimiterOptions { PermitLimit = limit, Window = TimeSpan.FromMinutes(1), QueueLimit = 0 });
+
+public partial class Program;

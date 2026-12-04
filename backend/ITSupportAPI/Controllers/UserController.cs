@@ -83,12 +83,15 @@ public class UserController : ControllerBase
                 "Reassign this user's tickets first.");
         }
 
-        var previousRole = user.Role;
-        user.Role = request.Role;
-
-        await _context.SaveChangesAsync();
-        if (previousRole != user.Role)
-            await _delivery.PublishAsync([NotificationUserIdProvider.Address(user.Id, previousRole)]);
+        if (user.Role != request.Role)
+        {
+            var previousSession = NotificationUserIdProvider.Address(user.Id, user.SessionVersion);
+            user.Role = request.Role;
+            user.SessionVersion = Guid.NewGuid();
+            try { await _context.SaveChangesAsync(); }
+            catch (DbUpdateConcurrencyException) { return Conflict(); }
+            await _delivery.RevokeAsync(previousSession);
+        }
 
         return Ok(new
         {

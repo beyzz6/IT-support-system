@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { HubConnectionBuilder, HttpTransportType, LogLevel } from "@microsoft/signalr";
 import { notificationHubUrl, notificationRequest, NotificationsContext } from "../services/notifications";
-import { getSessionToken } from "../services/session";
+import { getSessionToken, setSessionToken } from "../services/session";
 
 const empty = { items: [], count: 0, loading: true, error: false, revision: 0 };
 
@@ -66,6 +66,9 @@ export default function NotificationProvider({ token, children }) {
     }
 
     connection.on("NotificationsChanged", () => { if (active) void refresh(true); });
+    connection.on("SessionInvalidated", () => {
+      if (active && getSessionToken() === token) setSessionToken(null);
+    });
     connection.onreconnected(() => { if (active) void refresh(); });
     connection.onclose(schedule);
 

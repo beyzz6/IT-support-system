@@ -33,6 +33,7 @@ public class ApplicationDbContext : DbContext
         departments.HasIndex(d => d.Name).IsUnique();
         modelBuilder.Entity<User>().HasOne(u => u.Department).WithMany()
             .HasForeignKey(u => u.DepartmentId).OnDelete(DeleteBehavior.Restrict);
+        modelBuilder.Entity<User>().Property(u => u.SessionVersion).IsConcurrencyToken();
         modelBuilder.Entity<Ticket>().HasOne(t => t.Department).WithMany()
             .HasForeignKey(t => t.DepartmentId).OnDelete(DeleteBehavior.Restrict);
 

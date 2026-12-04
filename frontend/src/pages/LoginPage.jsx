@@ -30,6 +30,8 @@ function LoginPage() {
 
       if (!status) {
         setError("Unable to connect to IT Incident authentication service.");
+      } else if (status === 429) {
+        setError("Too many sign-in attempts. Wait a minute and try again.");
       } else if (status === 400 || status === 401) {
         setError("Invalid email address or password.");
       } else {

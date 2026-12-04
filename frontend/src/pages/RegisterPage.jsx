@@ -44,9 +44,10 @@ function RegisterPage() {
     } catch (err) {
       if (!err.response) {
         setError("Unable to connect to IT Incident authentication service.");
-      } else if (err.response.status === 400 &&
-        err.response.data === "An account with this email address already exists.") {
-        setError("An account with this email address already exists.");
+      } else if (err.response.status === 429) {
+        setError("Too many registration attempts. Wait a minute and try again.");
+      } else if (err.response.status === 400 || err.response.status === 409) {
+        setError("Unable to register with the provided information. Check your details and password length.");
       } else {
         setError("An error occurred during account registration.");
       }
@@ -118,11 +119,12 @@ function RegisterPage() {
               type="password"
               name="password" id="register-password" autoComplete="new-password"
               className="form-control bg-light border-start-0"
-              placeholder="Min 6 characters"
+                  placeholder="At least 12 characters"
               value={formData.password}
               onChange={handleChange}
               required
-              minLength="6"
+                  minLength="12"
+                  maxLength="72"
             />
           </div>
         </div>

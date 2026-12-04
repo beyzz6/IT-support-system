@@ -17,6 +17,9 @@ namespace ITSupportAPI.Models
         public Department? Department { get; set; }
 
         public string Role { get; set; } = "Employee";
+
+        [JsonIgnore]
+        public Guid SessionVersion { get; set; } = Guid.NewGuid();
         public List<Ticket> Tickets { get; set; } = new();
         public ICollection<Comment> Comments { get; set; }
     = new List<Comment>();

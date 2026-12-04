@@ -24,8 +24,8 @@ public sealed class NotificationService(ApplicationDbContext db, NotificationDel
 
         if (previousAssignee is int previousId)
         {
-            var role = await db.Users.Where(u => u.Id == previousId).Select(u => u.Role).SingleOrDefaultAsync();
-            if (role is not null) addresses.Add(NotificationUserIdProvider.Address(previousId, role));
+            var version = await db.Users.Where(u => u.Id == previousId).Select(u => (Guid?)u.SessionVersion).SingleOrDefaultAsync();
+            if (version is { } current) addresses.Add(NotificationUserIdProvider.Address(previousId, current));
         }
 
         await (previousAssignee is null
@@ -73,7 +73,7 @@ public sealed class NotificationService(ApplicationDbContext db, NotificationDel
                 ((u.Role == "Employee" && u.Id == ticket.UserId) ||
                  (u.Role == "Technician" && u.Id == ticket.AssignedToId) ||
                  (u.Role == "Admin" && (includeAdmins || u.Id == ticket.UserId || u.Id == ticket.AssignedToId))))
-            .Select(u => new { u.Id, u.Role })
+            .Select(u => new { u.Id, u.SessionVersion })
             .ToListAsync(cancellationToken);
 
         var notified = key is null
@@ -94,7 +94,7 @@ public sealed class NotificationService(ApplicationDbContext db, NotificationDel
                 CreatedAt = now,
                 DeduplicationKey = key
             });
-            addresses.Add(NotificationUserIdProvider.Address(recipient.Id, recipient.Role));
+            addresses.Add(NotificationUserIdProvider.Address(recipient.Id, recipient.SessionVersion));
         }
     }
 }

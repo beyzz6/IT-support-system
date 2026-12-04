@@ -20,4 +20,17 @@ public sealed class NotificationDelivery(IHubContext<NotificationHub> hub, ILogg
             logger.LogWarning("Notification refresh delivery failed ({ErrorType}).", ex.GetType().Name);
         }
     }
+
+    public async Task RevokeAsync(string address)
+    {
+        try
+        {
+            using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(3));
+            await hub.Clients.User(address).SendAsync(NotificationHub.SessionInvalidated, timeout.Token);
+        }
+        catch (Exception ex)
+        {
+            logger.LogWarning("Session invalidation delivery failed ({ErrorType}).", ex.GetType().Name);
+        }
+    }
 }
