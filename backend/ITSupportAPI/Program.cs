@@ -35,11 +35,13 @@ if (isolation is not null)
 builder.Logging.AddFilter("Microsoft.AspNetCore.Hosting.Diagnostics", LogLevel.Warning);
 builder.Logging.AddFilter("Microsoft.AspNetCore.Http.Connections", LogLevel.Warning);
 builder.Services.AddSignalR();
+builder.Services.AddSingleton(TimeProvider.System);
 builder.Services.AddSingleton(jwt);
 builder.Services.AddSingleton<IUserIdProvider, NotificationUserIdProvider>();
 builder.Services.AddSingleton<NotificationDelivery>();
 builder.Services.AddScoped<NotificationService>();
 builder.Services.AddSingleton<AttachmentStorage>();
+builder.Services.AddSingleton<AttachmentScanner>();
 builder.Services.AddScoped<AttachmentService>();
 if (!testing)
 {
@@ -62,6 +64,11 @@ builder.Services.AddRateLimiter(options =>
     options.AddConcurrencyLimiter("attachment-upload", limiter =>
     {
         limiter.PermitLimit = 4;
+        limiter.QueueLimit = 0;
+    });
+    options.AddConcurrencyLimiter("attachment-download", limiter =>
+    {
+        limiter.PermitLimit = 8;
         limiter.QueueLimit = 0;
     });
 });

@@ -4,7 +4,7 @@ using Microsoft.EntityFrameworkCore;
 
 namespace ITSupportAPI.Services;
 
-public sealed class AttachmentService(ApplicationDbContext db, AttachmentStorage storage)
+public sealed class AttachmentService(ApplicationDbContext db, AttachmentStorage storage, TimeProvider clock)
 {
     public const long MaxFileSize = 10 * 1024 * 1024;
     public const long MaxRequestSize = MaxFileSize + 64 * 1024;
@@ -41,7 +41,7 @@ public sealed class AttachmentService(ApplicationDbContext db, AttachmentStorage
 
     public async Task CleanOrphansAsync(CancellationToken cancellationToken)
     {
-        foreach (var name in storage.CleanupCandidates(DateTime.UtcNow.AddHours(-1)))
+        foreach (var name in storage.CleanupCandidates(clock.GetUtcNow().UtcDateTime.AddHours(-1)))
         {
             cancellationToken.ThrowIfCancellationRequested();
             if (!await db.TicketAttachments.AnyAsync(a => a.StoredFileName == name, cancellationToken))

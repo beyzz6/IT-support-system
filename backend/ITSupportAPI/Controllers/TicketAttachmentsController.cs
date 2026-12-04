@@ -81,6 +81,11 @@ public sealed class TicketAttachmentsController(
             await transaction.CommitAsync(CancellationToken.None);
         }
         catch (AttachmentValidationException ex) { return BadRequest(new { message = ex.Message }); }
+        catch (AttachmentScanUnavailableException)
+        {
+            logger.LogWarning("Attachment upload blocked because the scanner was unavailable.");
+            return Problem(statusCode: 503, title: "Attachment scanning is unavailable.");
+        }
         catch (InvalidDataException) { return BadRequest(new { message = "Invalid multipart upload." }); }
         catch (BadHttpRequestException ex) { return StatusCode(ex.StatusCode, new { message = "Invalid upload request." }); }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
@@ -99,20 +104,35 @@ public sealed class TicketAttachmentsController(
     }
 
     [HttpGet("{attachmentId:int}/download")]
+    [EnableRateLimiting("attachment-download")]
     public async Task<IActionResult> Download(int ticketId, int attachmentId, CancellationToken cancellationToken)
     {
         var attachment = await attachments.ForTicket(ticketId).AsNoTracking().Include(a => a.Ticket)
             .SingleOrDefaultAsync(a => a.Id == attachmentId, cancellationToken);
         if (attachment is null) return NotFound();
         if (!CanAccess(attachment.Ticket)) return Forbid();
-        FileStream? file;
-        try { file = storage.Open(attachment); }
+        Stream? file;
+        try { file = await storage.OpenVerifiedAsync(attachment, cancellationToken); }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
             logger.LogWarning("Attachment download storage failure ({ErrorType}).", ex.GetType().Name);
             return Problem(statusCode: 503, title: "Attachment storage is unavailable.");
         }
         if (file is null) return NotFound();
+        try
+        {
+            var currentTicket = await ReadTicketAsync(ticketId, cancellationToken);
+            if (currentTicket is null || !CanAccess(currentTicket) || !await IsCurrentRoleAsync(cancellationToken))
+            {
+                await file.DisposeAsync();
+                return Forbid();
+            }
+        }
+        catch
+        {
+            await file.DisposeAsync();
+            throw;
+        }
 
         Response.Headers.CacheControl = "private, no-store";
         Response.Headers["X-Content-Type-Options"] = "nosniff";
@@ -146,7 +166,8 @@ public sealed class TicketAttachmentsController(
     {
         var actor = Actor;
         var role = Role;
-        return db.Users.AnyAsync(u => u.Id == actor && u.Role == role, cancellationToken);
+        var version = Guid.ParseExact(User.FindFirstValue(JwtSettings.SessionClaim)!, "N");
+        return db.Users.AnyAsync(u => u.Id == actor && u.Role == role && u.SessionVersion == version, cancellationToken);
     }
 
     private bool CanAccess(Ticket ticket) =>

@@ -7,10 +7,13 @@ public sealed class AttachmentStorage
 {
     private readonly string root;
     private readonly ILogger<AttachmentStorage> logger;
+    private readonly AttachmentScanner scanner;
 
-    public AttachmentStorage(IWebHostEnvironment environment, IConfiguration configuration, ILogger<AttachmentStorage> logger)
+    public AttachmentStorage(IWebHostEnvironment environment, IConfiguration configuration, ILogger<AttachmentStorage> logger,
+        AttachmentScanner scanner)
     {
         this.logger = logger;
+        this.scanner = scanner;
         var configured = configuration["Attachments:StoragePath"];
         var basePath = string.IsNullOrWhiteSpace(configured)
             ? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "ITSupportSystem")
@@ -55,6 +58,7 @@ public sealed class AttachmentStorage
 
             output.Position = 0;
             await AttachmentContent.CheckAsync(output, type, cancellationToken);
+            await scanner.ScanAsync(output, cancellationToken);
             output.Flush(flushToDisk: true);
             return (new TicketAttachment
             {
@@ -73,17 +77,28 @@ public sealed class AttachmentStorage
         }
     }
 
-    public FileStream? Open(TicketAttachment attachment)
+    public async Task<Stream?> OpenVerifiedAsync(TicketAttachment attachment, CancellationToken cancellationToken)
     {
         try
         {
-            var file = new FileStream(GetPath(attachment.StoredFileName), FileMode.Open, FileAccess.Read,
+            await using var file = new FileStream(GetPath(attachment.StoredFileName), FileMode.Open, FileAccess.Read,
                 FileShare.Read | FileShare.Delete, 65536, FileOptions.Asynchronous);
-            if (file.Length == attachment.FileSize) return file;
-            file.Dispose();
-            return null;
+            if (attachment.FileSize <= 0 || attachment.FileSize > AttachmentService.MaxFileSize ||
+                file.Length != attachment.FileSize || attachment.SHA256Hash.Length != 64 ||
+                !attachment.SHA256Hash.All(Uri.IsHexDigit)) return null;
+
+            var snapshot = new byte[(int)attachment.FileSize];
+            await file.ReadExactlyAsync(snapshot, cancellationToken);
+            var expected = Convert.FromHexString(attachment.SHA256Hash);
+            var actual = SHA256.HashData(snapshot);
+            if (file.Length != attachment.FileSize || !CryptographicOperations.FixedTimeEquals(expected, actual))
+            {
+                logger.LogWarning("Attachment integrity verification rejected a stored file.");
+                return null;
+            }
+            return new MemoryStream(snapshot, writable: false);
         }
-        catch (Exception ex) when (ex is FileNotFoundException or DirectoryNotFoundException)
+        catch (Exception ex) when (ex is FileNotFoundException or DirectoryNotFoundException or EndOfStreamException)
         {
             return null;
         }
