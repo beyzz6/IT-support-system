@@ -2,7 +2,9 @@
 
 ## Run the suites
 
-Use .NET 8, Node.js 24, Chrome and a SQL Server login with permission to create, back up and restore disposable databases. Prefer a dedicated development SQL instance. The credentials must never identify the application database as their initial catalog. The name of each test catalog starts with `ITSupport_Test_` and ends in a generated 32-character lowercase hexadecimal identifier.
+Use .NET 10 SDK, Node.js 24, Chrome and a SQL Server login with permission to create, back up and restore disposable databases. Prefer a dedicated development SQL instance. The credentials must never identify the application database as their initial catalog. The name of each test catalog starts with `ITSupport_Test_` and ends in a generated 32-character lowercase hexadecimal identifier.
+
+The verified .NET 10 baseline is 39 unit, 14 SQL Server integration and 2 Chrome E2E tests, with no failures or skips. Local unit coverage was 5.27% line and 19.00% branch. Local integration coverage was 85.44% line and 45.49% branch. [Baseline CI and coverage artifact](https://github.com/beyzz6/IT-support-system/actions/runs/47406469062)
 
 From the repository root on Windows, set `IT_SUPPORT_TEST_SQL_BASE` to an explicit SQL Server connection with integrated authentication or inject the equivalent connection from your secret store. A trusted SQL Server certificate is preferred:
 
@@ -19,7 +21,7 @@ For a local self-signed development instance, use a trusted local certificate or
 
 ## JWT startup, rotation and logout
 
-Use a CSPRNG-generated Base64 key containing at least 32 random bytes. Set issuer and audience through configuration. Production reads the key only from the `Jwt__Key` environment variable supplied by the deployment secret store. Development may instead use the application's .NET User Secrets store. Source-controlled and local application JSON files do not supply the signing key. The app refuses to start with a missing or weak key.
+Use a CSPRNG-generated Base64 key containing at least 32 random bytes. Set issuer and audience through configuration. Compose supplies a mounted secret through `Jwt__KeyFile`. Production also supports a deployment-provided `Jwt__Key` environment variable. Development may instead use the application's .NET User Secrets store. Source-controlled and local application JSON files do not supply the signing key. The app refuses to start with a missing or weak key.
 
 For local development, use this from the repository root. The generated secret is passed over stdin and the tool's output is suppressed.
 

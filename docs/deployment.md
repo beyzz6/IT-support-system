@@ -8,7 +8,13 @@ The production file targets an externally provisioned, licensed SQL Server with 
 
 ## Prerequisites
 
-Use Docker Engine with Linux containers and Compose v2. SQL Server 2022 containers require x86-64 and sufficient memory. On Windows, install Docker Desktop and enable its Linux backend following the vendor's WSL2 or Hyper-V requirements. System changes are performed by the machine operator. The demo targets .NET 8, Node.js 24 LTS, SQL Server 2022, stable Nginx and ClamAV 1.4 LTS. Rebuild regularly and use tested manifest digests for production releases. Review SQL Server licensing before setting `ACCEPT_EULA=Y`.
+Use Docker Engine with Linux containers and Compose v2. SQL Server 2022 containers require x86-64 and sufficient memory. On Windows, the machine operator can enable Docker Desktop's Linux backend following the vendor requirements. The demo targets .NET 10 LTS, Node.js 24 LTS, SQL Server 2022, stable Nginx and ClamAV 1.4 LTS. Rebuild regularly and use tested manifest digests for production releases. Review SQL Server licensing before setting `ACCEPT_EULA=Y`.
+
+GitHub Actions verified the Linux Compose demo. Docker was unavailable in the local Windows validation environment. A public production rollout has not been performed. [Verified Compose run](https://github.com/beyzz6/IT-support-system/actions/runs/47406469062)
+
+## Native development
+
+Install a .NET 10 SDK and Node.js 24, then run `dotnet tool restore`, `npm ci`, and `npm --prefix frontend ci` from the root. Use a dedicated development SQL catalog. Set `ConnectionStrings__DefaultConnection` privately, set `Jwt__Issuer` and `Jwt__Audience` to development identifiers, and configure the signing key with [.NET User Secrets](security-and-testing.md#jwt-startup-rotation-and-logout). For first-time setup, point EF explicitly at the dedicated catalog and run `dotnet tool run dotnet-ef database update --project backend/ITSupportAPI --startup-project backend/ITSupportAPI` with `ASPNETCORE_ENVIRONMENT=Development`. Run the backend with `dotnet run --project backend/ITSupportAPI --launch-profile http` and the frontend with `npm --prefix frontend run dev`. Set `VITE_API_BASE_URL` to the API origin plus `/api` if the default does not match your launch profile. For a reproducible Admin walkthrough use the Compose bootstrap below.
 
 ## Demo configuration and start
 
